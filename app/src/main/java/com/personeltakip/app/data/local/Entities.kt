@@ -13,11 +13,8 @@ import com.personeltakip.app.data.model.SyncStatus
 data class WorkScheduleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    /** Bitmask: Pazartesi=1, Salı=2, Çarşamba=4, Perşembe=8, Cuma=16, Cumartesi=32, Pazar=64 */
     val workDaysMask: Int,
-    /** Dakika cinsinden gün başından itibaren (örn. 08:30 -> 510) */
     val shiftStartMinutes: Int,
-    /** Dakika cinsinden gün başından itibaren (örn. 17:30 -> 1050) */
     val shiftEndMinutes: Int,
     val graceMinutes: Int = 10,
     val breakTrackingEnabled: Boolean = false,
@@ -75,7 +72,6 @@ data class AttendanceLogEntity(
 )
 data class HolidayEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** ISO tarih formatı: YYYY-MM-DD */
     val holidayDate: String,
     val holidayType: HolidayType,
     val label: String,
@@ -86,7 +82,6 @@ data class HolidayEntryEntity(
 
 @Entity(tableName = "role_credentials")
 data class RoleCredentialEntity(
-    /** "ADMIN" veya "HR" */
     @PrimaryKey val role: String,
     val pinHash: String,
     val updatedAtEpoch: Long

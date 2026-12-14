@@ -43,11 +43,14 @@ data class CandidatePreview(
 
 @Composable
 fun KioskClockScreen(
+    institutionName: String,
+    institutionLogoPath: String,
     candidates: List<CandidatePreview>,
     selectedCandidateId: Long?,
     breakTrackingEnabled: Boolean,
     statusMessage: String?,
     onSubmitTc4AndPin: (tcLast4: String, pin: String, explicitEvent: EventType?) -> Unit,
+    onSubmitQrCode: (qrCode: String, explicitEvent: EventType?) -> Unit,
     onSelectCandidate: (employeeId: Long) -> Unit,
     onConfirmSelectedCandidatePin: (employeeId: Long, pin: String) -> Unit,
     onClearKiosk: () -> Unit,
@@ -56,8 +59,15 @@ fun KioskClockScreen(
 ) {
     var tcLast4 by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
+    var qrInput by remember { mutableStateOf("") }
     var candidatePin by remember { mutableStateOf("") }
     var selectedEvent by remember { mutableStateOf<EventType?>(null) }
+
+    val logoBitmap = remember(institutionLogoPath) {
+        institutionLogoPath
+            .takeIf { it.isNotBlank() && File(it).exists() }
+            ?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
+    }
 
     Row(
         modifier = modifier
@@ -69,10 +79,31 @@ fun KioskClockScreen(
             modifier = Modifier.weight(0.58f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Personel Giriş / Çıkış",
-                style = MaterialTheme.typography.headlineMedium
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (logoBitmap != null) {
+                    Image(
+                        bitmap = logoBitmap,
+                        contentDescription = "Kurum Logosu",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(56.dp)
+                    )
+                }
+                Column {
+                    if (institutionName.isNotBlank()) {
+                        Text(
+                            text = institutionName,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    Text(
+                        text = "Personel Giriş / Çıkış",
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                }
+            }
 
             OutlinedTextField(
                 value = tcLast4,
@@ -142,12 +173,36 @@ fun KioskClockScreen(
                     onClick = {
                         tcLast4 = ""
                         pin = ""
+                        qrInput = ""
                         candidatePin = ""
                         selectedEvent = null
                         onClearKiosk()
                     }
                 ) {
                     Text("Temizle")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = qrInput,
+                    onValueChange = { qrInput = it },
+                    label = { Text("QR / Barkod Okut veya Gir") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        onSubmitQrCode(qrInput, selectedEvent)
+                        qrInput = ""
+                    },
+                    enabled = qrInput.isNotBlank()
+                ) {
+                    Text("QR Kaydet")
                 }
             }
 
@@ -254,7 +309,7 @@ fun KioskClockScreen(
             } else {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Aynı T.C. son 4 hanesine sahip birden fazla kayıt bulunduğunda ad ve profil fotoğrafları burada listelenir.",
+                        text = "Aynı T.C. son 4 hanesine sahip birden fazla kayıt bulunduğunda ad ve profil fotoğrafları burada listelenir. NFC kart okutma bu ekranda otomatik aktiftir.",
                         modifier = Modifier.padding(14.dp),
                         style = MaterialTheme.typography.bodyMedium
                     )

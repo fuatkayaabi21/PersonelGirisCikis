@@ -29,11 +29,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 
 data class AdminIntegrationConfig(
+    val institutionName: String = "",
+    val institutionLogoPath: String = "",
     val adminReportEmail: String = "",
     val sheetsWebhookUrl: String = "",
     val aiMode: AiAssistantMode = AiAssistantMode.LOCAL_RULE_ENGINE,
@@ -47,7 +50,8 @@ data class KioskUiState(
     val selectedEventType: EventType? = null,
     val statusMessage: String? = null,
     val activeRole: UserRole? = null,
-    val roleMessage: String? = null
+    val roleMessage: String? = null,
+    val roleMessageId: Long = 0L
 )
 
 class AttendanceViewModel(
@@ -88,6 +92,12 @@ class AttendanceViewModel(
     val holidays: StateFlow<List<HolidayEntryEntity>> = holidayDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val recentLogs: StateFlow<List<AttendanceLogEntity>> = logDao.observeRecentLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val auditLogs: StateFlow<List<AuditLogEntity>> = auditDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     init {
         viewModelScope.launch {
             ensureDefaultRolePins()
@@ -105,6 +115,13 @@ class AttendanceViewModel(
                 }
             }
         }
+    }
+
+    private fun postRoleMessage(msg: String) {
+        _uiState.value = _uiState.value.copy(
+            roleMessage = msg,
+            roleMessageId = System.currentTimeMillis()
+        )
     }
 
     private suspend fun ensureDefaultRolePins() {
@@ -134,6 +151,8 @@ class AttendanceViewModel(
         val mode = runCatching { AiAssistantMode.valueOf(modeStr.orEmpty()) }
             .getOrDefault(AiAssistantMode.LOCAL_RULE_ENGINE)
         _integrationConfig.value = AdminIntegrationConfig(
+            institutionName = settingDao.getValue("institution_name").orEmpty(),
+            institutionLogoPath = settingDao.getValue("institution_logo_path").orEmpty(),
             adminReportEmail = settingDao.getValue("admin_report_email").orEmpty(),
             sheetsWebhookUrl = settingDao.getValue("sheets_webhook_url").orEmpty(),
             aiMode = mode,
@@ -355,18 +374,50 @@ class AttendanceViewModel(
         viewModelScope.launch {
             val credential = roleDao.getByRole(role.name)
             if (credential != null && PinHasher.verify(pin, credential.pinHash)) {
-                _uiState.value = _uiState.value.copy(
-                    activeRole = role,
-                    roleMessage = "${if (role == UserRole.ADMIN) "Yönetici" else "İK Yetkilisi"} oturumu açıldı."
-                )
+                _uiState.value = _uiState.value.copy(activeRole = role)
+                postRoleMessage("${if (role == UserRole.ADMIN) "Yönetici" else "İK Yetkilisi"} oturumu açıldı.")
             } else {
-                _uiState.value = _uiState.value.copy(roleMessage = "Yetkili PIN hatalı.")
+                postRoleMessage("Yetkili PIN hatalı.")
             }
         }
     }
 
     fun logoutRole() {
         _uiState.value = _uiState.value.copy(activeRole = null, roleMessage = null)
+    }
+
+    fun changeRolePin(targetRole: UserRole, newPin: String) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Yetkili PIN değiştirme yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        val cleanPin = newPin.filter { it.isDigit() }
+        if (cleanPin.length < 4) {
+            postRoleMessage("Yeni PIN en az 4 rakam olmalıdır.")
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            roleDao.upsert(
+                RoleCredentialEntity(
+                    role = targetRole.name,
+                    pinHash = PinHasher.hash(cleanPin),
+                    updatedAtEpoch = now
+                )
+            )
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = UserRole.ADMIN.name,
+                    targetTable = "role_credentials",
+                    targetId = targetRole.name,
+                    action = "CHANGE_ROLE_PIN",
+                    beforeSummary = null,
+                    afterSummary = "role=${targetRole.name} PIN güncellendi",
+                    createdAtEpoch = now
+                )
+            )
+            postRoleMessage("${if (targetRole == UserRole.ADMIN) "Yönetici" else "İK"} PIN kodu güncellendi.")
+        }
     }
 
     fun addEmployeeWithPhoto(
@@ -381,14 +432,14 @@ class AttendanceViewModel(
     ) {
         val role = _uiState.value.activeRole
         if (role != UserRole.ADMIN && role != UserRole.HR) {
-            _uiState.value = _uiState.value.copy(roleMessage = "Personel eklemek için İK veya Yönetici yetkisi gerekir.")
+            postRoleMessage("Personel eklemek için İK veya Yönetici yetkisi gerekir.")
             return
         }
 
         viewModelScope.launch {
             val cleanTc4 = tcLast4.filter { it.isDigit() }.take(4)
             if (cleanTc4.length != 4 || fullName.isBlank() || pin.length < 4) {
-                _uiState.value = _uiState.value.copy(roleMessage = "Ad soyad, 4 haneli T.C. son 4 ve en az 4 haneli PIN zorunludur.")
+                postRoleMessage("Ad soyad, 4 haneli T.C. son 4 ve en az 4 haneli PIN zorunludur.")
                 return@launch
             }
 
@@ -412,9 +463,7 @@ class AttendanceViewModel(
             }
 
             insertResult.onFailure {
-                _uiState.value = _uiState.value.copy(
-                    roleMessage = "Kayıt başarısız: NFC veya QR kodu başka bir personele tanımlı olabilir."
-                )
+                postRoleMessage("Kayıt başarısız: NFC veya QR kodu başka bir personele tanımlı olabilir.")
                 return@launch
             }
 
@@ -426,12 +475,128 @@ class AttendanceViewModel(
                     targetId = newId.toString(),
                     action = "CREATE_EMPLOYEE",
                     beforeSummary = null,
-                    afterSummary = "fullName=${fullName.trim()}, tcLast4=$cleanTc4, hasPhoto=${!photoPath.isNullOrBlank()}",
+                    afterSummary = "fullName=${fullName.trim()}, tcLast4=$cleanTc4",
                     createdAtEpoch = now
                 )
             )
+            postRoleMessage("${fullName.trim()} eklendi (ID: $newId).")
+        }
+    }
 
-            _uiState.value = _uiState.value.copy(roleMessage = "${fullName.trim()} eklendi (ID: $newId).")
+    fun updateEmployee(
+        employeeId: Long,
+        fullName: String,
+        tcLast4: String,
+        department: String,
+        newPin: String?,
+        photoPath: String?,
+        nfcTagId: String?,
+        qrCode: String?,
+        isActive: Boolean
+    ) {
+        val role = _uiState.value.activeRole
+        if (role != UserRole.ADMIN && role != UserRole.HR) {
+            postRoleMessage("Personel düzenlemek için İK veya Yönetici yetkisi gerekir.")
+            return
+        }
+
+        viewModelScope.launch {
+            val existing = employeeDao.findById(employeeId)
+            if (existing == null) {
+                postRoleMessage("Düzenlenecek personel bulunamadı.")
+                return@launch
+            }
+            val cleanTc4 = tcLast4.filter { it.isDigit() }.take(4)
+            if (cleanTc4.length != 4 || fullName.isBlank()) {
+                postRoleMessage("Ad soyad ve 4 haneli T.C. son 4 zorunludur.")
+                return@launch
+            }
+            val updatedPinHash = if (!newPin.isNullOrBlank()) {
+                if (newPin.length < 4) {
+                    postRoleMessage("Yeni PIN en az 4 haneli olmalıdır.")
+                    return@launch
+                }
+                PinHasher.hash(newPin)
+            } else {
+                existing.pinHash
+            }
+
+            val updated = existing.copy(
+                fullName = fullName.trim(),
+                tcLast4 = cleanTc4,
+                department = department.trim().ifEmpty { "Genel" },
+                pinHash = updatedPinHash,
+                photoPath = photoPath?.takeIf { it.isNotBlank() },
+                nfcTagId = nfcTagId?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
+                qrCode = qrCode?.trim()?.takeIf { it.isNotEmpty() },
+                isActive = isActive
+            )
+
+            val updateResult = runCatching { employeeDao.update(updated) }
+            updateResult.onFailure {
+                postRoleMessage("Güncelleme başarısız: NFC veya QR kodu başka bir personele tanımlı olabilir.")
+                return@launch
+            }
+
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = role.name,
+                    targetTable = "employees",
+                    targetId = existing.id.toString(),
+                    action = "UPDATE_EMPLOYEE",
+                    beforeSummary = "name=${existing.fullName}, active=${existing.isActive}",
+                    afterSummary = "name=${updated.fullName}, active=${updated.isActive}",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage("${updated.fullName} bilgileri güncellendi.")
+        }
+    }
+
+    fun addManualAttendanceLog(
+        employeeId: Long,
+        eventType: EventType,
+        dateIso: String,
+        timeHm: String,
+        note: String
+    ) {
+        val role = _uiState.value.activeRole
+        if (role != UserRole.ADMIN && role != UserRole.HR) {
+            postRoleMessage("Manuel kayıt eklemek için İK veya Yönetici yetkisi gerekir.")
+            return
+        }
+
+        viewModelScope.launch {
+            val parsedDate = runCatching { LocalDate.parse(dateIso.trim()) }.getOrNull()
+            val parsedTime = runCatching { LocalTime.parse(timeHm.trim()) }.getOrNull()
+            if (parsedDate == null || parsedTime == null) {
+                postRoleMessage("Tarih (YYYY-MM-DD) ve Saat (SS:DD) formatı geçersiz.")
+                return@launch
+            }
+            val epoch = parsedDate.atTime(parsedTime).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val entry = AttendanceLogEntity(
+                logUuid = UUID.randomUUID().toString(),
+                employeeId = employeeId,
+                eventType = eventType,
+                timestampEpoch = epoch,
+                authMethod = AuthMethod.TC4_PIN,
+                syncStatus = SyncStatus.PENDING,
+                isManualOverride = true,
+                notes = note.trim().ifEmpty { "Manuel düzeltme (${role.name})" }
+            )
+            logDao.insertIgnoreDuplicate(entry)
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = role.name,
+                    targetTable = "attendance_logs",
+                    targetId = entry.logUuid,
+                    action = "MANUAL_LOG_ADD",
+                    beforeSummary = null,
+                    afterSummary = "empId=$employeeId, type=${eventType.name}, at=$dateIso $timeHm",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage("Manuel ${eventType.name} kaydı eklendi ($dateIso $timeHm).")
         }
     }
 
@@ -444,7 +609,7 @@ class AttendanceViewModel(
     ) {
         val role = _uiState.value.activeRole
         if (role != UserRole.ADMIN && role != UserRole.HR) {
-            _uiState.value = _uiState.value.copy(roleMessage = "Mesai ve çalışma günü ayarı için İK veya Yönetici yetkisi gerekir.")
+            postRoleMessage("Mesai ve çalışma günü ayarı için İK veya Yönetici yetkisi gerekir.")
             return
         }
 
@@ -479,7 +644,7 @@ class AttendanceViewModel(
                     createdAtEpoch = System.currentTimeMillis()
                 )
             )
-            _uiState.value = _uiState.value.copy(roleMessage = "Çalışma günleri ve mesai saatleri güncellendi.")
+            postRoleMessage("Çalışma günleri ve mesai saatleri güncellendi.")
         }
     }
 
@@ -489,7 +654,7 @@ class AttendanceViewModel(
         isHalfDay: Boolean
     ) {
         if (_uiState.value.activeRole != UserRole.ADMIN) {
-            _uiState.value = _uiState.value.copy(roleMessage = "Tatil listesi güncelleme yalnızca Yönetici yetkisindedir.")
+            postRoleMessage("Tatil listesi güncelleme yalnızca Yönetici yetkisindedir.")
             return
         }
 
@@ -529,16 +694,38 @@ class AttendanceViewModel(
                         createdAtEpoch = System.currentTimeMillis()
                     )
                 )
-                _uiState.value = _uiState.value.copy(roleMessage = "${entries.size} tatil kaydı eklendi/güncellendi.")
+                postRoleMessage("${entries.size} tatil kaydı eklendi/güncellendi.")
             } else {
-                _uiState.value = _uiState.value.copy(roleMessage = "Geçerli YYYY-MM-DD | Açıklama satırı bulunamadı.")
+                postRoleMessage("Geçerli YYYY-MM-DD | Açıklama satırı bulunamadı.")
             }
+        }
+    }
+
+    fun deleteHoliday(holidayId: Long) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Tatil silme yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        viewModelScope.launch {
+            holidayDao.deleteById(holidayId)
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = UserRole.ADMIN.name,
+                    targetTable = "holiday_entries",
+                    targetId = holidayId.toString(),
+                    action = "DELETE_HOLIDAY",
+                    beforeSummary = null,
+                    afterSummary = "deletedId=$holidayId",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage("Tatil kaydı silindi.")
         }
     }
 
     fun setTabletUsageMode(mode: TabletUsageMode) {
         if (_uiState.value.activeRole != UserRole.ADMIN) {
-            _uiState.value = _uiState.value.copy(roleMessage = "Kullanım modu yalnızca Yönetici tarafından değiştirilebilir.")
+            postRoleMessage("Kullanım modu yalnızca Yönetici tarafından değiştirilebilir.")
             return
         }
         viewModelScope.launch {
@@ -555,17 +742,20 @@ class AttendanceViewModel(
                     createdAtEpoch = System.currentTimeMillis()
                 )
             )
-            _uiState.value = _uiState.value.copy(roleMessage = "Tablet kullanım modu: ${mode.name}")
+            val label = if (mode == TabletUsageMode.KIOSK) "Kiosk Modu (Ekran Sürekli Açık)" else "Elde Taşıma Modu"
+            postRoleMessage("Tablet kullanım modu güncellendi: $label")
         }
     }
 
     fun saveAdminIntegrationConfig(config: AdminIntegrationConfig) {
         if (_uiState.value.activeRole != UserRole.ADMIN) {
-            _uiState.value = _uiState.value.copy(roleMessage = "Entegrasyon ve mail ayarları yalnızca Yönetici yetkisindedir.")
+            postRoleMessage("Kurum ve entegrasyon ayarları yalnızca Yönetici yetkisindedir.")
             return
         }
 
         viewModelScope.launch {
+            settingDao.upsert(AppSettingEntity("institution_name", config.institutionName.trim()))
+            settingDao.upsert(AppSettingEntity("institution_logo_path", config.institutionLogoPath.trim()))
             settingDao.upsert(AppSettingEntity("admin_report_email", config.adminReportEmail.trim()))
             settingDao.upsert(AppSettingEntity("sheets_webhook_url", config.sheetsWebhookUrl.trim()))
             settingDao.upsert(AppSettingEntity("ai_mode", config.aiMode.name))
@@ -580,21 +770,27 @@ class AttendanceViewModel(
                     targetId = "integration_config",
                     action = "UPDATE_INTEGRATION_CONFIG",
                     beforeSummary = null,
-                    afterSummary = "email=${config.adminReportEmail.trim()}, sheetsEnabled=${config.sheetsWebhookUrl.isNotBlank()}, aiMode=${config.aiMode.name}",
+                    afterSummary = "kurum=${config.institutionName.trim()}, sheets=${config.sheetsWebhookUrl.isNotBlank()}, ai=${config.aiMode.name}",
                     createdAtEpoch = System.currentTimeMillis()
                 )
             )
-
-            _uiState.value = _uiState.value.copy(roleMessage = "Yönetici e-posta, Google Sheets ve AI ayarları kaydedildi.")
+            postRoleMessage("Kurum, e-posta, Google Sheets ve AI ayarları kaydedildi.")
         }
     }
 
     fun syncToGoogleSheets() {
-        if (isSyncing) return
+        if (isSyncing) {
+            postRoleMessage("Senkronizasyon zaten devam ediyor...")
+            return
+        }
         viewModelScope.launch {
             isSyncing = true
             try {
                 val webhookUrl = settingDao.getValue("sheets_webhook_url").orEmpty()
+                if (webhookUrl.isBlank()) {
+                    postRoleMessage("Google Sheets Web App URL tanımlı değil. Ayarlar sekmesinden ekleyin.")
+                    return@launch
+                }
                 val adminEmail = settingDao.getValue("admin_report_email").orEmpty()
                 val empMap = employees.value.associateBy { it.id }
                 val count = GoogleSheetsSyncClient.syncPendingLogs(
@@ -603,8 +799,8 @@ class AttendanceViewModel(
                     logDao = logDao,
                     employeesById = empMap
                 )
-                _uiState.value = _uiState.value.copy(
-                    roleMessage = if (count > 0) "$count kayıt Google Sheets'e aktarıldı."
+                postRoleMessage(
+                    if (count > 0) "$count kayıt Google Sheets'e aktarıldı."
                     else "Aktarılacak yeni kayıt yok veya Google Sheets bağlantısı doğrulanamadı."
                 )
             } finally {
@@ -668,12 +864,9 @@ class AttendanceViewModel(
                 else -> ReportExporter.exportPdf(context, "rapor_${yearMonth}", "Aylık Personel Raporu ($yearMonth)", rows) to "application/pdf"
             }
             val shared = ReportExporter.shareReportFile(context, file, mimeType)
-            _uiState.value = _uiState.value.copy(
-                roleMessage = if (shared) {
-                    "Rapor oluşturuldu ve paylaşıma hazır: ${file.name}"
-                } else {
-                    "Rapor kaydedildi (paylaşım uygulaması bulunamadı): ${file.name}"
-                }
+            postRoleMessage(
+                if (shared) "Rapor oluşturuldu ve paylaşıma hazır: ${file.name}"
+                else "Rapor kaydedildi (paylaşım uygulaması bulunamadı): ${file.name}"
             )
         }
     }

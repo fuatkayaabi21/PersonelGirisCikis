@@ -12,6 +12,9 @@ interface EmployeeDao {
     @Query("SELECT * FROM employees WHERE id = :id AND isActive = 1 LIMIT 1")
     suspend fun findActiveById(id: Long): EmployeeEntity?
 
+    @Query("SELECT * FROM employees WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): EmployeeEntity?
+
     @Query("SELECT * FROM employees WHERE isActive = 1 AND tcLast4 = :tcLast4")
     suspend fun findActiveByTcLast4(tcLast4: String): List<EmployeeEntity>
 
@@ -21,7 +24,7 @@ interface EmployeeDao {
     @Query("SELECT * FROM employees WHERE isActive = 1 AND qrCode = :code LIMIT 1")
     suspend fun findActiveByQrCode(code: String): EmployeeEntity?
 
-    @Query("SELECT * FROM employees ORDER BY fullName ASC")
+    @Query("SELECT * FROM employees ORDER BY isActive DESC, fullName ASC")
     fun observeAll(): Flow<List<EmployeeEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -43,14 +46,8 @@ interface AttendanceLogDao {
     )
     suspend fun getLastLogForEmployee(employeeId: Long): AttendanceLogEntity?
 
-    @Query(
-        """
-        SELECT * FROM attendance_logs
-        WHERE timestampEpoch BETWEEN :startEpoch AND :endEpoch
-        ORDER BY timestampEpoch DESC
-        """
-    )
-    fun observeLogsBetween(startEpoch: Long, endEpoch: Long): Flow<List<AttendanceLogEntity>>
+    @Query("SELECT * FROM attendance_logs ORDER BY timestampEpoch DESC LIMIT 200")
+    fun observeRecentLogs(): Flow<List<AttendanceLogEntity>>
 
     @Query(
         """
@@ -128,7 +125,7 @@ interface AppSettingDao {
 
 @Dao
 interface AuditLogDao {
-    @Query("SELECT * FROM audit_logs ORDER BY createdAtEpoch DESC")
+    @Query("SELECT * FROM audit_logs ORDER BY createdAtEpoch DESC LIMIT 200")
     fun observeAll(): Flow<List<AuditLogEntity>>
 
     @Insert
