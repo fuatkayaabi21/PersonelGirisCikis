@@ -1,23 +1,23 @@
-# Personel Giriş-Çıkış Takip — Genel Özellikler ve Mimari (v0.3.0)
+# Personel Giriş-Çıkış Takip — Genel Özellikler ve Mimari (v0.4.0)
 
-**Sürüm:** `0.3.0`  
+**Sürüm:** `0.4.0` (Kurumsal Koyu Tema & Tam Arayüz Tasarımı)  
 **Platform:** Android Tablet (`minSdk 26`, `compileSdk 35`, `targetSdk 35`)  
-**Mimari:** Çevrimdışı Öncelikli (Offline-First), Yerel Room (SQLite), Jetpack Compose, Material 3, GitHub Actions CI/CD
+**Mimari:** Çevrimdışı Öncelikli (Offline-First), Room (SQLite), Jetpack Compose, Material 3, GitHub Actions CI/CD
 
 ---
 
-## 1. Kurum Markalama ve Kiosk Ana Ekranı
-* **Kurum Adı ve Logosu:** Yönetici ayarlarından belirlenen kurum adı ve galeriden seçilen logo, Kiosk ana ekranının üst başlığında görüntülenir.
-* **Çoklu Doğrulama:**
-  * **T.C. Son 4 + PIN (`TC4_PIN`):** Aynı son 4 haneye sahip birden fazla personel varsa fotoğraflı kart seçimi açılır.
-  * **QR / Barkod (`QR`):** Kiosk ekranındaki QR/Barkod kutusu ile (USB/Bluetooth okuyucu veya manuel giriş) hızlı giriş-çıkış.
-  * **NFC (`NFC`):** Yalnızca Kiosk ekranı aktifken çalışan arka plan NFC kart okuyucu.
-* **Kiosk Güvenliği:** Maskeli PIN, işlem sonrası otomatik temizleme, 60 sn debounce, 5 hatalı denemede 30 sn kilit, panelden çıkışta otomatik oturum kapatma, cihaz saat sapması uyarısı (`ClockSkewGuard`).
+## 1. Kurumsal Koyu Arayüz ve Kiosk Ana Ekranı
+* **Üst Bilgi Çubuğu:** Kurum logosu, kurum adı, canlı dijital saat ve Türkçe tarih, mod/donanım durum etiketleri (`KIOSK MODU`, `NFC`, `QR`) ve `İK / YÖNETİCİ GİRİŞİ`.
+* **Dokunmatik Kiosk Deneyimi:** T.C. son 4 + PIN girişi için dahili dokunmatik sayısal tuş takımı (numpad), renkli işlem butonları (`GİRİŞ YAP`, `ÇIKIŞ YAP`, `MOLA BAŞLAT`, `MOLA BİTİR`, `GÖREVLİ ÇIKIŞ`), hızlı QR/Barkod kutusu ve arka plan NFC okuyucu.
+* **Canlı Sağ Panel:** Aynı T.C. son 4 hanesine sahip personeller için fotoğraflı seçim kartları ve gerçek zamanlı `SON HAREKETLER (CANLI AKIŞ)` listesi.
 
-## 2. Sekmeli İK ve Yönetici Paneli
-* **Personel Sekmesi:** Arama/filtreleme, yeni personel ekleme (Kamera veya Galeri), mevcut personeli düzenleme (Ad, Birim, TC Son 4, Yeni PIN, Fotoğraf, NFC UID, QR/Barkod, Aktif/Pasif).
-* **Hareketler Sekmesi:** Son giriş-çıkış kayıtlarını görüntüleme ve eksik çıkışlar için yöneticinin manuel kayıt (`isManualOverride`) ekleyebilmesi.
-* **Mesai & Tatil Sekmesi:** Çalışma günleri (`workDaysMask`), vardiya saatleri, tolerans, mola takibi, toplu tatil girişi ve mevcut tatilleri tek tek silebilme.
-* **Ayarlar Sekmesi (Yönetici):** Kurum adı/logosu, Kiosk / Elde Taşıma modu (aktif durum vurgulu + anlık bildirim), Yönetici/İK PIN değiştirme, +1 saat rapor e-postası, Google Sheets Web App URL ve AI ayarları.
-* **Denetim Sekmesi (Yönetici):** Tüm sistem değişikliklerinin (`audit_logs`) zaman damgalı kaydı.
-* **Aylık Rapor & Yönetici AI:** Gece vardiyası destekli metrikler, *"Giriş yaptı, çıkış yapmadı"* ayrıştırması, CSV/Excel/PDF paylaşımı ve çevrimdışı/harici AI özeti.
+## 2. Sol Menülü İK ve Yönetici Portalı
+* **Personel Yönetimi (2 Sütunlu):** Sol sütunda arama ve fotoğraflı personel listesi, sağ sütunda yeni personel ekleme / düzenleme formu (Kamera çökme korumalı + Galeri, NFC UID, QR/Barkod, Aktif/Pasif).
+* **Hareketler & Manuel Kayıt:** Son hareketler akışı ve eksik çıkışlar için manuel düzeltme (`isManualOverride`) formu.
+* **Mesai & Tatil Ayarları:** Haftalık çalışma günleri, vardiya saatleri, tolerans, mola takibi, toplu tatil ekleme ve tekil silme.
+* **Sistem Ayarları (Yönetici):** Kurum adı ve logosu, Kiosk / Elde Taşıma modu, +1 saat e-posta, Google Sheets Web App URL, AI ayarları ve Yönetici/İK PIN değiştirme.
+* **Denetim Kayıtları (Audit):** Tüm sistem değişikliklerinin zaman damgalı listesi.
+
+## 3. Aylık Rapor ve Yönetici AI Asistanı
+* **Aylık Rapor Paneli:** 4 adet KPI özet kartı, hızlı filtreler (`Tüm Personeller`, `Eksik Çıkışı Olanlar`, `Geç Kalanlar`), tablo görünümü ve Excel/PDF/CSV paylaşımı.
+* **Yönetici AI Asistanı:** Hızlı analiz etiketleri ve 4 kartlı yönetici özeti (Yönetici Özeti, Kritik Eksik Çıkış Alarmı, Kronik Gecikme Eğilimleri, AI Aksiyon ve Tavsiyeler).

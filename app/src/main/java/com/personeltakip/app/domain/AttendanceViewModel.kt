@@ -235,7 +235,7 @@ class AttendanceViewModel(
                     candidates = previews,
                     pendingPinForCandidateId = null,
                     selectedEventType = explicitEvent,
-                    statusMessage = "Aynı son 4 haneye sahip ${matches.size} personel bulundu. Lütfen kartınızı seçin."
+                    statusMessage = "Aynı son 4 haneye sahip ${matches.size} personel bulundu. Sağ panelden kartınızı seçin."
                 )
                 return@launch
             }
@@ -319,10 +319,10 @@ class AttendanceViewModel(
 
             val insertedId = logDao.insertIgnoreDuplicate(entry)
             val eventLabel = when (resolvedEvent) {
-                EventType.IN -> "GİRİŞ"
-                EventType.OUT -> "ÇIKIŞ"
-                EventType.BREAK_START -> "MOLA BAŞLANGIÇ"
-                EventType.BREAK_END -> "MOLA BİTİŞ"
+                EventType.IN -> "GİRİŞ YAPILDI"
+                EventType.OUT -> "ÇIKIŞ YAPILDI"
+                EventType.BREAK_START -> "MOLA BAŞLADI"
+                EventType.BREAK_END -> "MOLA BİTTİ"
                 EventType.TASK_OUT -> "GÖREVLİ ÇIKIŞ"
                 EventType.TASK_IN -> "GÖREV DÖNÜŞ"
             }
@@ -479,7 +479,7 @@ class AttendanceViewModel(
                     createdAtEpoch = now
                 )
             )
-            postRoleMessage("${fullName.trim()} eklendi (ID: $newId).")
+            postRoleMessage("${fullName.trim()} başarıyla eklendi (ID: $newId).")
         }
     }
 
@@ -549,7 +549,7 @@ class AttendanceViewModel(
                     createdAtEpoch = System.currentTimeMillis()
                 )
             )
-            postRoleMessage("${updated.fullName} bilgileri güncellendi.")
+            postRoleMessage("${updated.fullName} personeli başarıyla güncellendi. Değişiklik denetim kaydına işlendi.")
         }
     }
 
@@ -788,7 +788,7 @@ class AttendanceViewModel(
             try {
                 val webhookUrl = settingDao.getValue("sheets_webhook_url").orEmpty()
                 if (webhookUrl.isBlank()) {
-                    postRoleMessage("Google Sheets Web App URL tanımlı değil. Ayarlar sekmesinden ekleyin.")
+                    postRoleMessage("Google Sheets Web App URL tanımlı değil. Sistem Ayarları sekmesinden ekleyin.")
                     return@launch
                 }
                 val adminEmail = settingDao.getValue("admin_report_email").orEmpty()

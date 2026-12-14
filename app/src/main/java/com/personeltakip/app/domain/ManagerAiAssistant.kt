@@ -33,24 +33,16 @@ object ManagerAiAssistant {
             .takeIf { !it.isNaN() } ?: 0.0
 
         val sb = StringBuilder()
-        sb.appendLine("[$periodLabel — Yerel AI Özet]")
-        if (question.isNotBlank()) {
-            sb.appendLine("Soru: $question")
-        }
-        sb.appendLine("• İncelenen personel sayısı: ${rows.size}")
-        sb.appendLine("• Genel ortalama geç kalma oranı: ${"%.1f".format(avgLatePercent)}%")
-        sb.appendLine("• Toplam eksik çıkış ('Giriş yaptı, çıkış yapmadı'): $totalMissingCheckouts")
-
+        sb.appendLine("1. Eksik Çıkış Kontrolü: Toplam $totalMissingCheckouts eksik çıkış kaydı bulunuyor. İlgili personeller için İK Portalı > Hareketler sekmesinden manuel çıkış düzeltmesi yapılmalıdır.")
+        sb.appendLine("2. Geç Kalma Eğilimi: Genel ortalama geç kalma oranı ${"%.1f".format(avgLatePercent)}%. ${if (avgLatePercent > 10.0) "Sabah vardiya başlangıç toleransı gözden geçirilmelidir." else "Geç kalma oranı kontrol altında görünüyor."}")
         if (topLate.isNotEmpty()) {
-            sb.appendLine("• Geç kalma oranı en yüksek kayıtlar:")
-            topLate.forEach { (emp, m) ->
-                val avgIn = MonthlyReportCalculator.formatMinutesAsTime(m.averageCheckInMinutes)
-                sb.appendLine(
-                    "  - ${emp.fullName} (${emp.tcLast4}): ${"%.1f".format(m.lateArrivalRatePercent)}% (Ort. giriş: $avgIn, Eksik çıkış: ${m.missingCheckoutCount})"
-                )
-            }
+            val names = topLate.joinToString(", ") { "${it.first.fullName} (%${"%.1f".format(it.second.lateArrivalRatePercent)})" }
+            sb.appendLine("3. Öncelikli Takip: $names.")
         }
-
+        sb.appendLine("4. Raporlama: Güncel aylık raporu PDF olarak paylaşabilir veya Google Sheets'e aktarabilirsiniz.")
+        if (question.isNotBlank()) {
+            sb.appendLine("Soru Odaklı Not: '$question' talebi $periodLabel verileri üzerinden değerlendirildi.")
+        }
         return sb.toString().trim()
     }
 
@@ -73,7 +65,7 @@ object ManagerAiAssistant {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(cleanUrl).openConnection() as? HttpURLConnection)
-                ?: return@withContext "$localSummary\n\n[Harici AI bağlantısı kurulamadı; yerel özet gösteriliyor.]"
+                ?: return@withContext "$localSummary\n\n[Harici AI bağlantısı kurulamadı; yerel analiz gösteriliyor.]"
 
             val promptText = """
                 Aşağıdaki aylık personel devam özetini yönetici için kısa, net ve aksiyon odaklı yorumla.
@@ -101,7 +93,7 @@ object ManagerAiAssistant {
             conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
 
             if (conn.responseCode !in 200..299) {
-                return@withContext "$localSummary\n\n[Harici AI yanıt kodu: ${conn.responseCode}; yerel özet gösteriliyor.]"
+                return@withContext "$localSummary\n\n[Harici AI yanıt kodu: ${conn.responseCode}; yerel analiz gösteriliyor.]"
             }
 
             val rawResponse = conn.inputStream.bufferedReader().use { it.readText() }
@@ -113,7 +105,7 @@ object ManagerAiAssistant {
 
             "$reply\n\n---\n$localSummary"
         } catch (_: Exception) {
-            "$localSummary\n\n[Harici AI erişimi başarısız oldu; çevrimdışı yerel özet sunuldu.]"
+            "$localSummary\n\n[Harici AI erişimi başarısız oldu; çevrimdışı yerel analiz sunuldu.]"
         } finally {
             conn?.disconnect()
         }

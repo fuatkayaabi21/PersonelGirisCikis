@@ -51,7 +51,7 @@ abstract class AttendanceDatabase : RoomDatabase() {
                                 (name, workDaysMask, shiftStartMinutes, shiftEndMinutes, graceMinutes, breakTrackingEnabled, defaultBreakMinutes, isDefault)
                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                                 """.trimIndent(),
-                                arrayOf("Standart Mesai", 31, 510, 1050, 10, 0, 0, 1)
+                                arrayOf("Standart Mesai", 31, 510, 1050, 10, 1, 0, 1)
                             )
                             val fallbackSamples = listOf(
                                 Triple("2026-01-01", HolidayType.OFFICIAL.name, "Yılbaşı"),

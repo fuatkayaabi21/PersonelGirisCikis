@@ -1,9 +1,8 @@
-# Yapılan Güncellemeler (v0.3.0)
+# Yapılan Güncellemeler (v0.4.0)
 
-## v0.3.0 Yenilikleri ve Düzeltmeleri
-1. **Derleme Yapılandırması Sabitlendi:** `gradle.properties` (`android.useAndroidX=true`), `gradle/libs.versions.toml` (`androidx.compose` BOM grubu) ve `app/build.gradle.kts` (Version Catalog nokta sözdizimi) doğrudan pakete işlendi.
-2. **Kamera Çökme Koruması + Galeri Seçimi:** Kamera uygulaması olmayan cihazlarda (LDPlayer vb.) çökme engellendi; hem personel fotoğrafı hem kurum logosu için galeriden resim seçme eklendi.
-3. **Personel Listeleme ve Düzenleme:** Personel arama, mevcut kayıtları düzenleme (NFC UID, QR/Barkod, PIN yenileme, fotoğraf, aktif/pasif durumu) eklendi.
-4. **Kurum Adı ve Logosu:** Yönetici ayarlarından kurum adı ve logosu tanımlanabilir; Kiosk ana ekranında üst başlıkta gösterilir.
-5. **Üst Panel Geri Bildirimleri:** Kiosk Modu, Elde Taşıma ve Sheets Senkron butonlarına aktif durum vurgusu ve anlık `Snackbar` bildirimi eklendi.
-6. **Eksik Arayüzler Tamamlandı:** Kiosk QR/Barkod giriş kutusu, Hareket Geçmişi ve Manuel Kayıt Düzeltme, Yetkili PIN Değiştirme, Tatil Silme ve Denetim Kayıtları (`Audit Logs`) ekranları eklendi.
+## v0.4.0 — Kurumsal Koyu Arayüz Tasarımı
+1. **Yeni Kurumsal Tema (`Theme.kt`):** Derin lacivert (`#0B1120`), koyu kart yüzeyleri (`#162033`), ince kenarlıklar (`#2A374F`) ve yüksek kontrastlı aksiyon renkleriyle tablet için özel tasarım sistemi.
+2. **Kiosk Ana Ekranı Yenilendi (`KioskClockScreen.kt`):** Canlı dijital saat, kurum adı/logosu, dahili dokunmatik sayısal tuş takımı (numpad), renkli işlem butonları, fotoğraflı çoklu aday seçimi ve canlı son hareketler akışı eklendi.
+3. **İK & Yönetici Portalı Yenilendi (`RolePortalScreen.kt`):** Sol navigasyon menüsü, üst özet rozetleri, 2 sütunlu Personel Listesi + Düzenleme Formu, Manuel Hareket Düzeltme, Mesai/Tatil, Kurum Markalama, PIN Değiştirme ve Denetim Kayıtları ekranları kurumsal tasarıma geçirildi.
+4. **Aylık Rapor Ekranı Yenilendi (`MonthlyReportScreen.kt`):** 4'lü KPI özet kartları, durum filtreleri, arama çubuğu ve renkli durum rozetli tablo görünümü eklendi.
+5. **Yönetici AI Ekranı Yenilendi (`ManagerAiScreen.kt`):** Hızlı analiz butonları ve 2x2 yönetici kartları (Executive Summary, Kritik Eksik Çıkışlar, Gecikme Eğilimleri, AI Aksiyonları) eklendi.

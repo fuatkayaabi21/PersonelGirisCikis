@@ -4,22 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,19 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.personeltakip.app.data.local.AttendanceDatabase
-import com.personeltakip.app.data.local.AttendanceLogEntity
-import com.personeltakip.app.data.local.AuditLogEntity
-import com.personeltakip.app.data.local.EmployeeEntity
-import com.personeltakip.app.data.local.HolidayEntryEntity
-import com.personeltakip.app.data.local.WorkScheduleEntity
 import com.personeltakip.app.data.model.AiAssistantMode
-import com.personeltakip.app.data.model.EventType
-import com.personeltakip.app.data.model.HolidayType
 import com.personeltakip.app.data.model.TabletUsageMode
-import com.personeltakip.app.data.model.UserRole
-import com.personeltakip.app.domain.AdminIntegrationConfig
 import com.personeltakip.app.domain.AttendanceViewModel
 import com.personeltakip.app.domain.ManagerAiAssistant
 import com.personeltakip.app.domain.NfcTagReader
@@ -49,6 +28,7 @@ import com.personeltakip.app.ui.screens.KioskClockScreen
 import com.personeltakip.app.ui.screens.ManagerAiScreen
 import com.personeltakip.app.ui.screens.MonthlyReportScreen
 import com.personeltakip.app.ui.screens.RolePortalScreen
+import com.personeltakip.app.ui.theme.AppColors
 import com.personeltakip.app.ui.theme.PersonelTakipTheme
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -112,7 +92,7 @@ class MainActivity : ComponentActivity() {
                 val defaultSchedule = remember(schedules) {
                     schedules.firstOrNull { it.isDefault } ?: schedules.firstOrNull()
                 }
-                val breakTrackingEnabled = defaultSchedule?.breakTrackingEnabled ?: false
+                val breakTrackingEnabled = defaultSchedule?.breakTrackingEnabled ?: true
 
                 LaunchedEffect(currentRoute) {
                     isKioskScreenActive = (currentRoute == AppRoute.KIOSK)
@@ -131,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    containerColor = AppColors.Background,
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
                 ) { innerPadding ->
                     when (currentRoute) {
@@ -138,8 +119,11 @@ class MainActivity : ComponentActivity() {
                             KioskClockScreen(
                                 institutionName = integrationConfig.institutionName,
                                 institutionLogoPath = integrationConfig.institutionLogoPath,
+                                tabletUsageMode = tabletUsageMode,
                                 candidates = uiState.candidates,
                                 selectedCandidateId = selectedCandidateId,
+                                employees = employees,
+                                recentLogs = recentLogs,
                                 breakTrackingEnabled = breakTrackingEnabled,
                                 statusMessage = uiState.statusMessage,
                                 onSubmitTc4AndPin = { tc4, pin, explicitEvent ->
@@ -167,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         AppRoute.ROLE_PORTAL -> {
-                            RolePortalContainer(
+                            RolePortalScreen(
                                 activeRole = uiState.activeRole,
                                 tabletUsageMode = tabletUsageMode,
                                 employees = employees,
@@ -240,6 +224,8 @@ class MainActivity : ComponentActivity() {
                                 viewModel.refreshMonthlyRows(reportYearMonth)
                             }
                             MonthlyReportScreen(
+                                institutionName = integrationConfig.institutionName,
+                                institutionLogoPath = integrationConfig.institutionLogoPath,
                                 yearMonth = reportYearMonth,
                                 reportRows = rows,
                                 onPreviousMonth = { reportYearMonth = reportYearMonth.minusMonths(1) },
@@ -259,6 +245,10 @@ class MainActivity : ComponentActivity() {
                                 aiMode = viewModel.getSavedAiConfig().first
                             }
                             ManagerAiScreen(
+                                institutionName = integrationConfig.institutionName,
+                                institutionLogoPath = integrationConfig.institutionLogoPath,
+                                periodLabel = reportYearMonth.toString(),
+                                reportRows = rows,
                                 mode = aiMode,
                                 assistantOutput = aiOutput,
                                 isLoading = aiLoading,
@@ -278,6 +268,10 @@ class MainActivity : ComponentActivity() {
                                         aiLoading = false
                                     }
                                 },
+                                onExportPdf = {
+                                    viewModel.exportMonthlyReports(this, "PDF", reportYearMonth)
+                                },
+                                onSyncSheets = { viewModel.syncToGoogleSheets() },
                                 onBack = { currentRoute = AppRoute.ROLE_PORTAL },
                                 modifier = Modifier.padding(innerPadding)
                             )
@@ -286,89 +280,5 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun RolePortalContainer(
-    activeRole: UserRole?,
-    tabletUsageMode: TabletUsageMode,
-    employees: List<EmployeeEntity>,
-    holidays: List<HolidayEntryEntity>,
-    recentLogs: List<AttendanceLogEntity>,
-    auditLogs: List<AuditLogEntity>,
-    initialConfig: AdminIntegrationConfig,
-    defaultSchedule: WorkScheduleEntity?,
-    onLoginRole: (UserRole, String) -> Unit,
-    onLogoutRole: () -> Unit,
-    onAddEmployee: (String, String, String, String, String?, String?, String?) -> Unit,
-    onUpdateEmployee: (Long, String, String, String, String?, String?, String?, String?, Boolean) -> Unit,
-    onAddManualLog: (Long, EventType, String, String, String) -> Unit,
-    onUpdateSchedule: (Int, Int, Int, Int, Boolean) -> Unit,
-    onAddBulkHolidays: (String, HolidayType) -> Unit,
-    onDeleteHoliday: (Long) -> Unit,
-    onSaveIntegrationConfig: (AdminIntegrationConfig) -> Unit,
-    onChangeRolePin: (UserRole, String) -> Unit,
-    onToggleKioskFlag: (Boolean) -> Unit,
-    onOpenMonthlyReport: () -> Unit,
-    onOpenManagerAi: () -> Unit,
-    onSyncSheets: () -> Unit,
-    onBackToKiosk: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxSize()) {
-        if (activeRole != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(onClick = onOpenMonthlyReport) {
-                    Text("Aylık Rapor")
-                }
-                if (activeRole == UserRole.ADMIN) {
-                    Button(onClick = onOpenManagerAi) {
-                        Text("Yönetici AI")
-                    }
-                    OutlinedButton(onClick = onSyncSheets) {
-                        Text("Sheets Senkron")
-                    }
-                    FilterChip(
-                        selected = tabletUsageMode == TabletUsageMode.KIOSK,
-                        onClick = { onToggleKioskFlag(true) },
-                        label = { Text("Kiosk Modu") }
-                    )
-                    FilterChip(
-                        selected = tabletUsageMode == TabletUsageMode.HANDHELD,
-                        onClick = { onToggleKioskFlag(false) },
-                        label = { Text("Elde Taşıma") }
-                    )
-                }
-            }
-        }
-
-        RolePortalScreen(
-            activeRole = activeRole,
-            employees = employees,
-            holidays = holidays,
-            recentLogs = recentLogs,
-            auditLogs = auditLogs,
-            initialConfig = initialConfig,
-            defaultSchedule = defaultSchedule,
-            onLoginRole = onLoginRole,
-            onLogoutRole = onLogoutRole,
-            onAddEmployee = onAddEmployee,
-            onUpdateEmployee = onUpdateEmployee,
-            onAddManualLog = onAddManualLog,
-            onUpdateSchedule = onUpdateSchedule,
-            onAddBulkHolidays = onAddBulkHolidays,
-            onDeleteHoliday = onDeleteHoliday,
-            onSaveIntegrationConfig = onSaveIntegrationConfig,
-            onChangeRolePin = onChangeRolePin,
-            onBackToKiosk = onBackToKiosk,
-            modifier = Modifier.weight(1f)
-        )
     }
 }
