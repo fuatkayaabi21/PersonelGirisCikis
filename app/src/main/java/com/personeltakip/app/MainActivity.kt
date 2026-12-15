@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,12 +25,14 @@ import com.personeltakip.app.domain.AttendanceViewModel
 import com.personeltakip.app.domain.ManagerAiAssistant
 import com.personeltakip.app.domain.NfcTagReader
 import com.personeltakip.app.domain.applyKioskScreenFlag
+import com.personeltakip.app.ui.components.trackUserActivity
 import com.personeltakip.app.ui.screens.KioskClockScreen
 import com.personeltakip.app.ui.screens.ManagerAiScreen
 import com.personeltakip.app.ui.screens.MonthlyReportScreen
 import com.personeltakip.app.ui.screens.RolePortalScreen
 import com.personeltakip.app.ui.theme.AppColors
 import com.personeltakip.app.ui.theme.PersonelTakipTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
@@ -72,9 +75,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            PersonelTakipTheme {
+            val isLightTheme by viewModel.isLightTheme.collectAsState()
+
+            PersonelTakipTheme(isLightTheme = isLightTheme) {
                 val uiState by viewModel.uiState.collectAsState()
                 val employees by viewModel.employees.collectAsState()
+                val departments by viewModel.departments.collectAsState()
                 val holidays by viewModel.holidays.collectAsState()
                 val schedules by viewModel.schedules.collectAsState()
                 val recentLogs by viewModel.recentLogs.collectAsState()
@@ -86,11 +92,11 @@ class MainActivity : ComponentActivity() {
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 var currentRoute by remember { mutableStateOf(AppRoute.KIOSK) }
-                var selectedCandidateId by remember { mutableStateOf<Long?>(null) }
                 var reportYearMonth by remember { mutableStateOf(YearMonth.now()) }
                 var aiMode by remember { mutableStateOf(AiAssistantMode.LOCAL_RULE_ENGINE) }
                 var aiOutput by remember { mutableStateOf("") }
                 var aiLoading by remember { mutableStateOf(false) }
+                var lastPortalActivityEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
                 val defaultSchedule = remember(schedules) {
                     schedules.firstOrNull { it.isDefault } ?: schedules.firstOrNull()
@@ -99,6 +105,23 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(currentRoute) {
                     isKioskScreenActive = (currentRoute == AppRoute.KIOSK)
+                    lastPortalActivityEpoch = System.currentTimeMillis()
+                }
+
+                // Yetkili oturumu 3 dakika (180 sn) hareketsizlikte otomatik kapatılır
+                LaunchedEffect(uiState.activeRole, currentRoute) {
+                    if (uiState.activeRole != null && currentRoute != AppRoute.KIOSK) {
+                        lastPortalActivityEpoch = System.currentTimeMillis()
+                        while (true) {
+                            delay(5_000L)
+                            val idleMs = System.currentTimeMillis() - lastPortalActivityEpoch
+                            if (idleMs >= 180_000L) {
+                                viewModel.logoutDueToInactivity()
+                                currentRoute = AppRoute.KIOSK
+                                break
+                            }
+                        }
+                    }
                 }
 
                 LaunchedEffect(tabletUsageMode) {
@@ -124,7 +147,6 @@ class MainActivity : ComponentActivity() {
                                 institutionLogoPath = integrationConfig.institutionLogoPath,
                                 tabletUsageMode = tabletUsageMode,
                                 candidates = uiState.candidates,
-                                selectedCandidateId = selectedCandidateId,
                                 employees = employees,
                                 recentLogs = recentLogs,
                                 breakTrackingEnabled = breakTrackingEnabled,
@@ -132,22 +154,15 @@ class MainActivity : ComponentActivity() {
                                 statusMessageId = uiState.statusMessageId,
                                 lastActionSuccess = uiState.lastActionSuccess,
                                 onSubmitTc4AndPin = { tc4, pin, explicitEvent ->
-                                    selectedCandidateId = null
                                     viewModel.submitTc4AndPin(tc4, pin, explicitEvent)
                                 },
                                 onSubmitQrCode = { qrCode, explicitEvent ->
-                                    selectedCandidateId = null
                                     viewModel.submitQrOrBarcode(qrCode, explicitEvent)
                                 },
-                                onSelectCandidate = { candidateId ->
-                                    selectedCandidateId = candidateId
-                                },
-                                onConfirmSelectedCandidatePin = { candidateId, pin ->
-                                    viewModel.selectCandidateAndVerifyPin(candidateId, pin)
-                                    selectedCandidateId = null
+                                onConfirmCandidateDirect = { candidateId ->
+                                    viewModel.confirmCandidateDirectly(candidateId)
                                 },
                                 onClearKiosk = {
-                                    selectedCandidateId = null
                                     viewModel.clearKioskSelection()
                                 },
                                 onOpenRoleLogin = { currentRoute = AppRoute.ROLE_PORTAL },
@@ -159,6 +174,8 @@ class MainActivity : ComponentActivity() {
                             RolePortalScreen(
                                 activeRole = uiState.activeRole,
                                 tabletUsageMode = tabletUsageMode,
+                                isLightTheme = isLightTheme,
+                                departments = departments,
                                 employees = employees,
                                 holidays = holidays,
                                 recentLogs = recentLogs,
@@ -167,7 +184,13 @@ class MainActivity : ComponentActivity() {
                                 defaultSchedule = defaultSchedule,
                                 pendingNfcAssignUid = pendingNfcAssignUid,
                                 onConsumePendingNfcUid = { viewModel.consumePendingNfcAssignUid() },
+                                onAddDepartment = { viewModel.addDepartment(it) },
+                                onRemoveDepartment = { viewModel.removeDepartment(it) },
+                                onSetLightTheme = { viewModel.setLightTheme(it) },
                                 onExportBackup = { viewModel.exportFullBackup(this) },
+                                onImportBackup = { uri -> viewModel.importFullBackup(this, uri) },
+                                onDownloadCsvTemplate = { viewModel.exportEmployeeCsvTemplate(this) },
+                                onImportEmployeesCsv = { uri -> viewModel.importEmployeesCsv(this, uri) },
                                 onLoginRole = { role, pin -> viewModel.loginRole(role, pin) },
                                 onLogoutRole = { viewModel.logoutRole() },
                                 onAddEmployee = { tc4, pin, name, dept, photo, nfc, qr ->
@@ -222,7 +245,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel.logoutRole()
                                     currentRoute = AppRoute.KIOSK
                                 },
-                                modifier = Modifier.padding(innerPadding)
+                                modifier = Modifier
+                                    .padding(innerPadding)
+                                    .trackUserActivity { lastPortalActivityEpoch = System.currentTimeMillis() }
                             )
                         }
 
@@ -246,7 +271,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel.refreshMonthlyRows(reportYearMonth)
                                 },
                                 onBack = { currentRoute = AppRoute.ROLE_PORTAL },
-                                modifier = Modifier.padding(innerPadding)
+                                modifier = Modifier
+                                    .padding(innerPadding)
+                                    .trackUserActivity { lastPortalActivityEpoch = System.currentTimeMillis() }
                             )
                         }
 
@@ -285,7 +312,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSyncSheets = { viewModel.syncToGoogleSheets() },
                                 onBack = { currentRoute = AppRoute.ROLE_PORTAL },
-                                modifier = Modifier.padding(innerPadding)
+                                modifier = Modifier
+                                    .padding(innerPadding)
+                                    .trackUserActivity { lastPortalActivityEpoch = System.currentTimeMillis() }
                             )
                         }
                     }

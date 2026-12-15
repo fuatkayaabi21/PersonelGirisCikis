@@ -13,13 +13,30 @@ android {
         applicationId = "com.personeltakip.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.5.0"
+        versionCode = 5
+        versionName = "0.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val deterministicKeystore = file("deterministic-debug.keystore")
+    signingConfigs {
+        if (deterministicKeystore.exists()) {
+            create("deterministicDebug") {
+                storeFile = deterministicKeystore
+                storePassword = "personeltakip"
+                keyAlias = "personeltakip"
+                keyPassword = "personeltakip"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (deterministicKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("deterministicDebug")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -40,6 +57,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

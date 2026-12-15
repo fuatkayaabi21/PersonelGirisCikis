@@ -3,54 +3,165 @@ package com.personeltakip.app.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
+@Immutable
+data class AppPalette(
+    val isLight: Boolean,
+    val background: Color,
+    val topBar: Color,
+    val cardSurface: Color,
+    val inputSurface: Color,
+    val border: Color,
+    val borderAccent: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val cyan: Color,
+    val teal: Color,
+    val green: Color,
+    val red: Color,
+    val amber: Color,
+    val blue: Color,
+    val purple: Color
+)
+
+val DarkAppPalette = AppPalette(
+    isLight = false,
+    background = Color(0xFF0B1120),
+    topBar = Color(0xFF111827),
+    cardSurface = Color(0xFF162033),
+    inputSurface = Color(0xFF1E293B),
+    border = Color(0xFF2A374F),
+    borderAccent = Color(0xFF38BDF8),
+    textPrimary = Color(0xFFF8FAFC),
+    textSecondary = Color(0xFF94A3B8),
+    textMuted = Color(0xFF64748B),
+    cyan = Color(0xFF06B6D4),
+    teal = Color(0xFF14B8A6),
+    green = Color(0xFF10B981),
+    red = Color(0xFFEF4444),
+    amber = Color(0xFFF59E0B),
+    blue = Color(0xFF3B82F6),
+    purple = Color(0xFF8B5CF6)
+)
+
+val LightAppPalette = AppPalette(
+    isLight = true,
+    background = Color(0xFFF1F5F9),
+    topBar = Color(0xFFFFFFFF),
+    cardSurface = Color(0xFFFFFFFF),
+    inputSurface = Color(0xFFF8FAFC),
+    border = Color(0xFFCBD5E1),
+    borderAccent = Color(0xFF0284C7),
+    textPrimary = Color(0xFF0F172A),
+    textSecondary = Color(0xFF475569),
+    textMuted = Color(0xFF64748B),
+    cyan = Color(0xFF0284C7),
+    teal = Color(0xFF0D9488),
+    green = Color(0xFF059669),
+    red = Color(0xFFDC2626),
+    amber = Color(0xFFD97706),
+    blue = Color(0xFF2563EB),
+    purple = Color(0xFF7C3AED)
+)
+
+val LocalAppPalette = staticCompositionLocalOf { DarkAppPalette }
+
 object AppColors {
-    val Background = Color(0xFF0B1120)
-    val TopBar = Color(0xFF111827)
-    val CardSurface = Color(0xFF162033)
-    val InputSurface = Color(0xFF1E293B)
-    val Border = Color(0xFF2A374F)
-    val BorderAccent = Color(0xFF38BDF8)
+    val isLight: Boolean
+        @Composable get() = LocalAppPalette.current.isLight
 
-    val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFF94A3B8)
-    val TextMuted = Color(0xFF64748B)
+    val Background: Color
+        @Composable get() = LocalAppPalette.current.background
 
-    val Cyan = Color(0xFF06B6D4)
-    val Teal = Color(0xFF14B8A6)
-    val Green = Color(0xFF10B981)
-    val GreenDark = Color(0xFF064E3B)
-    val Red = Color(0xFFEF4444)
-    val RedDark = Color(0xFF7F1D1D)
-    val Amber = Color(0xFFF59E0B)
-    val AmberDark = Color(0xFF78350F)
-    val Blue = Color(0xFF3B82F6)
-    val BlueDark = Color(0xFF1E3A8A)
-    val Purple = Color(0xFF8B5CF6)
-    val PurpleDark = Color(0xFF4C1D95)
+    val TopBar: Color
+        @Composable get() = LocalAppPalette.current.topBar
+
+    val CardSurface: Color
+        @Composable get() = LocalAppPalette.current.cardSurface
+
+    val InputSurface: Color
+        @Composable get() = LocalAppPalette.current.inputSurface
+
+    val Border: Color
+        @Composable get() = LocalAppPalette.current.border
+
+    val BorderAccent: Color
+        @Composable get() = LocalAppPalette.current.borderAccent
+
+    val TextPrimary: Color
+        @Composable get() = LocalAppPalette.current.textPrimary
+
+    val TextSecondary: Color
+        @Composable get() = LocalAppPalette.current.textSecondary
+
+    val TextMuted: Color
+        @Composable get() = LocalAppPalette.current.textMuted
+
+    val Cyan: Color
+        @Composable get() = LocalAppPalette.current.cyan
+
+    val Teal: Color
+        @Composable get() = LocalAppPalette.current.teal
+
+    val Green: Color
+        @Composable get() = LocalAppPalette.current.green
+
+    val Red: Color
+        @Composable get() = LocalAppPalette.current.red
+
+    val Amber: Color
+        @Composable get() = LocalAppPalette.current.amber
+
+    val Blue: Color
+        @Composable get() = LocalAppPalette.current.blue
+
+    val Purple: Color
+        @Composable get() = LocalAppPalette.current.purple
 }
 
 private val CorporateDarkScheme = darkColorScheme(
-    primary = AppColors.Cyan,
+    primary = DarkAppPalette.cyan,
     onPrimary = Color(0xFF042F2E),
-    secondary = AppColors.Green,
+    secondary = DarkAppPalette.green,
     onSecondary = Color.White,
-    tertiary = AppColors.Purple,
-    background = AppColors.Background,
-    onBackground = AppColors.TextPrimary,
-    surface = AppColors.CardSurface,
-    onSurface = AppColors.TextPrimary,
-    surfaceVariant = AppColors.InputSurface,
-    onSurfaceVariant = AppColors.TextSecondary,
-    outline = AppColors.Border,
-    error = AppColors.Red,
+    tertiary = DarkAppPalette.purple,
+    background = DarkAppPalette.background,
+    onBackground = DarkAppPalette.textPrimary,
+    surface = DarkAppPalette.cardSurface,
+    onSurface = DarkAppPalette.textPrimary,
+    surfaceVariant = DarkAppPalette.inputSurface,
+    onSurfaceVariant = DarkAppPalette.textSecondary,
+    outline = DarkAppPalette.border,
+    error = DarkAppPalette.red,
+    onError = Color.White
+)
+
+private val CorporateLightScheme = lightColorScheme(
+    primary = LightAppPalette.cyan,
+    onPrimary = Color.White,
+    secondary = LightAppPalette.green,
+    onSecondary = Color.White,
+    tertiary = LightAppPalette.purple,
+    background = LightAppPalette.background,
+    onBackground = LightAppPalette.textPrimary,
+    surface = LightAppPalette.cardSurface,
+    onSurface = LightAppPalette.textPrimary,
+    surfaceVariant = LightAppPalette.inputSurface,
+    onSurfaceVariant = LightAppPalette.textSecondary,
+    outline = LightAppPalette.border,
+    error = LightAppPalette.red,
     onError = Color.White
 )
 
 @Composable
-fun darkFieldColors() = OutlinedTextFieldDefaults.colors(
+fun appFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = AppColors.Cyan,
     unfocusedBorderColor = AppColors.Border,
     focusedTextColor = AppColors.TextPrimary,
@@ -63,9 +174,20 @@ fun darkFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-fun PersonelTakipTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = CorporateDarkScheme,
-        content = content
-    )
+fun darkFieldColors() = appFieldColors()
+
+@Composable
+fun PersonelTakipTheme(
+    isLightTheme: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val palette = if (isLightTheme) LightAppPalette else DarkAppPalette
+    val colorScheme = if (isLightTheme) CorporateLightScheme else CorporateDarkScheme
+
+    CompositionLocalProvider(LocalAppPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content
+        )
+    }
 }

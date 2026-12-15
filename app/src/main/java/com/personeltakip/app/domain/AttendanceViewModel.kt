@@ -1,6 +1,7 @@
 package com.personeltakip.app.domain
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,7 @@ import com.personeltakip.app.data.model.SyncStatus
 import com.personeltakip.app.data.model.TabletUsageMode
 import com.personeltakip.app.data.model.UserRole
 import com.personeltakip.app.data.sync.GoogleSheetsSyncClient
+import com.personeltakip.app.ui.components.normalizeClockTime
 import com.personeltakip.app.ui.screens.CandidatePreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -85,6 +88,12 @@ class AttendanceViewModel(
     private val _tabletUsageMode = MutableStateFlow(TabletUsageMode.KIOSK)
     val tabletUsageMode: StateFlow<TabletUsageMode> = _tabletUsageMode.asStateFlow()
 
+    private val _isLightTheme = MutableStateFlow(false)
+    val isLightTheme: StateFlow<Boolean> = _isLightTheme.asStateFlow()
+
+    private val _departments = MutableStateFlow<List<String>>(emptyList())
+    val departments: StateFlow<List<String>> = _departments.asStateFlow()
+
     private val _pendingNfcAssignUid = MutableStateFlow<String?>(null)
     val pendingNfcAssignUid: StateFlow<String?> = _pendingNfcAssignUid.asStateFlow()
 
@@ -107,10 +116,13 @@ class AttendanceViewModel(
         viewModelScope.launch {
             ensureDefaultRolePins()
             loadIntegrationConfigInternal()
+            loadDepartmentsInternal()
 
             val savedMode = settingDao.getValue("tablet_usage_mode")
             _tabletUsageMode.value = runCatching { TabletUsageMode.valueOf(savedMode.orEmpty()) }
                 .getOrDefault(TabletUsageMode.KIOSK)
+
+            _isLightTheme.value = settingDao.getValue("is_light_theme") == "1"
 
             val alreadySeeded = settingDao.getValue("holidays_seeded_once") == "1"
             if (!alreadySeeded) {
@@ -171,6 +183,110 @@ class AttendanceViewModel(
         }
     }
 
+    private suspend fun loadDepartmentsInternal() {
+        val raw = settingDao.getValue("departments_json").orEmpty()
+        if (raw.isBlank()) {
+            _departments.value = emptyList()
+            return
+        }
+        val list = mutableListOf<String>()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val norm = BackupManager.normalizeDepartmentName(arr.optString(i))
+                if (norm.isNotEmpty() && list.none { it.equals(norm, ignoreCase = true) }) {
+                    list.add(norm)
+                }
+            }
+        }
+        _departments.value = list
+    }
+
+    private suspend fun persistDepartments(list: List<String>) {
+        val arr = JSONArray().apply { list.forEach { put(it) } }
+        settingDao.upsert(AppSettingEntity("departments_json", arr.toString()))
+        _departments.value = list
+    }
+
+    fun addDepartment(rawName: String) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Birim ekleme yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        val normalized = BackupManager.normalizeDepartmentName(rawName)
+        if (normalized.isEmpty()) {
+            postRoleMessage("Lütfen geçerli bir birim adı girin.")
+            return
+        }
+        viewModelScope.launch {
+            val current = _departments.value
+            if (current.any { it.equals(normalized, ignoreCase = true) }) {
+                postRoleMessage("'$normalized' birimi zaten tanımlı.")
+                return@launch
+            }
+            val updated = (current + normalized).sorted()
+            persistDepartments(updated)
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = UserRole.ADMIN.name,
+                    targetTable = "app_settings",
+                    targetId = "departments_json",
+                    action = "ADD_DEPARTMENT",
+                    beforeSummary = null,
+                    afterSummary = "birim=$normalized",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage("'$normalized' birimi eklendi.")
+        }
+    }
+
+    fun removeDepartment(name: String) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Birim silme yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        viewModelScope.launch {
+            val updated = _departments.value.filterNot { it.equals(name, ignoreCase = true) }
+            persistDepartments(updated)
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = UserRole.ADMIN.name,
+                    targetTable = "app_settings",
+                    targetId = "departments_json",
+                    action = "REMOVE_DEPARTMENT",
+                    beforeSummary = "birim=$name",
+                    afterSummary = null,
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage("'$name' birimi kaldırıldı.")
+        }
+    }
+
+    fun setLightTheme(enabled: Boolean) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Tema değişikliği yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        viewModelScope.launch {
+            settingDao.upsert(AppSettingEntity("is_light_theme", if (enabled) "1" else "0"))
+            _isLightTheme.value = enabled
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = UserRole.ADMIN.name,
+                    targetTable = "app_settings",
+                    targetId = "is_light_theme",
+                    action = "UPDATE_THEME",
+                    beforeSummary = null,
+                    afterSummary = if (enabled) "LIGHT" else "DARK",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage(if (enabled) "Aydınlık tema aktifleştirildi." else "Kurumsal koyu tema aktifleştirildi.")
+        }
+    }
+
     private suspend fun loadIntegrationConfigInternal() {
         val modeStr = settingDao.getValue("ai_mode")
         val mode = runCatching { AiAssistantMode.valueOf(modeStr.orEmpty()) }
@@ -196,9 +312,7 @@ class AttendanceViewModel(
         val now = System.currentTimeMillis()
         if (now < pinLockoutUntilEpoch) {
             val remainingSec = ((pinLockoutUntilEpoch - now) / 1000L).coerceAtLeast(1)
-            _uiState.value = _uiState.value.copy(
-                statusMessage = "Çok fazla hatalı deneme. Lütfen $remainingSec saniye bekleyin."
-            )
+            postKioskStatus("Çok fazla hatalı deneme. Lütfen $remainingSec saniye bekleyin.", false)
             return true
         }
         return false
@@ -231,70 +345,79 @@ class AttendanceViewModel(
         return (nowEpoch - last.timestampEpoch) in 0 until debounceWindowMs
     }
 
+    /**
+     * Akıllı T.C. Son 4 + PIN doğrulaması:
+     * - Aynı T.C. son 4 haneye sahip personeller arasından önce PIN eşleşmesine bakılır.
+     * - Yalnızca 1 personel eşleşiyorsa seçim ekranı açılmadan doğrudan kayıt tamamlanır.
+     * - Hem T.C. son 4 hem PIN aynı olan 2+ personel varsa sağ panelde kart seçimi açılır.
+     */
     fun submitTc4AndPin(tcLast4: String, pin: String, explicitEvent: EventType? = null) {
         viewModelScope.launch {
             if (checkPinLockout()) return@launch
 
-            val matches = employeeDao.findActiveByTcLast4(tcLast4.trim())
-            if (matches.isEmpty()) {
+            val tcMatches = employeeDao.findActiveByTcLast4(tcLast4.trim())
+            if (tcMatches.isEmpty()) {
                 registerFailedPin()
                 _uiState.value = _uiState.value.copy(
                     candidates = emptyList(),
                     pendingPinForCandidateId = null,
                     selectedEventType = null,
-                    statusMessage = "Bilgiler doğrulanamadı."
+                    statusMessage = "Bilgiler doğrulanamadı.",
+                    statusMessageId = System.currentTimeMillis(),
+                    lastActionSuccess = false
                 )
                 return@launch
             }
 
-            if (matches.size > 1) {
-                val previews = matches.map { emp ->
-                    CandidatePreview(
-                        id = emp.id,
-                        fullName = emp.fullName,
-                        department = emp.department,
-                        photoPath = emp.photoPath
-                    )
-                }
-                _uiState.value = _uiState.value.copy(
-                    candidates = previews,
-                    pendingPinForCandidateId = null,
-                    selectedEventType = explicitEvent,
-                    statusMessage = "Aynı son 4 haneye sahip ${matches.size} personel bulundu. Sağ panelden kartınızı seçin."
-                )
-                return@launch
-            }
-
-            val singleEmployee = matches.first()
-            if (!PinHasher.verify(pin, singleEmployee.pinHash)) {
+            val pinMatches = tcMatches.filter { PinHasher.verify(pin, it.pinHash) }
+            if (pinMatches.isEmpty()) {
                 registerFailedPin()
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = "Bilgiler doğrulanamadı (PIN hatalı)."
+                    candidates = emptyList(),
+                    pendingPinForCandidateId = null,
+                    selectedEventType = null,
+                    statusMessage = "Bilgiler doğrulanamadı (PIN hatalı).",
+                    statusMessageId = System.currentTimeMillis(),
+                    lastActionSuccess = false
                 )
                 return@launch
             }
 
             resetPinFailures()
-            recordAttendanceForEmployee(
-                employee = singleEmployee,
-                authMethod = AuthMethod.TC4_PIN,
-                explicitEvent = explicitEvent
+
+            if (pinMatches.size == 1) {
+                recordAttendanceForEmployee(
+                    employee = pinMatches.first(),
+                    authMethod = AuthMethod.TC4_PIN,
+                    explicitEvent = explicitEvent
+                )
+                return@launch
+            }
+
+            val previews = pinMatches.map { emp ->
+                CandidatePreview(
+                    id = emp.id,
+                    fullName = emp.fullName,
+                    department = emp.department,
+                    photoPath = emp.photoPath
+                )
+            }
+            _uiState.value = _uiState.value.copy(
+                candidates = previews,
+                pendingPinForCandidateId = null,
+                selectedEventType = explicitEvent,
+                statusMessage = "Aynı T.C. son 4 ve PIN'e sahip ${pinMatches.size} personel bulundu. Sağ panelden kartınıza dokunun.",
+                statusMessageId = System.currentTimeMillis(),
+                lastActionSuccess = null
             )
         }
     }
 
-    fun selectCandidateAndVerifyPin(employeeId: Long, pin: String) {
+    fun confirmCandidateDirectly(employeeId: Long) {
         viewModelScope.launch {
-            if (checkPinLockout()) return@launch
-
             val target = employeeDao.findActiveById(employeeId)
             if (target == null) {
-                _uiState.value = _uiState.value.copy(statusMessage = "Personel kaydı bulunamadı.")
-                return@launch
-            }
-            if (!PinHasher.verify(pin, target.pinHash)) {
-                registerFailedPin()
-                _uiState.value = _uiState.value.copy(statusMessage = "Bilgiler doğrulanamadı (PIN hatalı).")
+                postKioskStatus("Personel kaydı bulunamadı.", false)
                 return@launch
             }
             resetPinFailures()
@@ -316,8 +439,9 @@ class AttendanceViewModel(
             val nowEpoch = System.currentTimeMillis()
 
             if (isWithinDebounce(employee.id, nowEpoch)) {
-                _uiState.value = _uiState.value.copy(
-                    statusMessage = "${employee.fullName} için kısa süre önce işlem yapıldı; mükerrer kayıt engellendi."
+                postKioskStatus(
+                    "${employee.fullName} için kısa süre önce işlem yapıldı; mükerrer kayıt engellendi.",
+                    false
                 )
                 return@launch
             }
@@ -372,6 +496,35 @@ class AttendanceViewModel(
                 statusMessageId = System.currentTimeMillis(),
                 lastActionSuccess = insertedId > 0
             )
+
+            if (insertedId > 0) {
+                triggerBackgroundSheetsSync()
+            }
+        }
+    }
+
+    private fun triggerBackgroundSheetsSync() {
+        if (isSyncing) return
+        viewModelScope.launch {
+            val webhookUrl = _integrationConfig.value.sheetsWebhookUrl.ifBlank {
+                settingDao.getValue("sheets_webhook_url").orEmpty()
+            }
+            if (webhookUrl.isBlank()) return@launch
+            isSyncing = true
+            try {
+                val adminEmail = _integrationConfig.value.adminReportEmail.ifBlank {
+                    settingDao.getValue("admin_report_email").orEmpty()
+                }
+                val empMap = employees.value.associateBy { it.id }
+                GoogleSheetsSyncClient.syncPendingLogs(
+                    webhookUrl = webhookUrl,
+                    adminEmail = adminEmail,
+                    logDao = logDao,
+                    employeesById = empMap
+                )
+            } finally {
+                isSyncing = false
+            }
         }
     }
 
@@ -379,7 +532,7 @@ class AttendanceViewModel(
         viewModelScope.launch {
             val employee = employeeDao.findActiveByNfcTag(tagId.trim().uppercase())
             if (employee == null) {
-                _uiState.value = _uiState.value.copy(statusMessage = "Tanımlı NFC kart/etiket bulunamadı.")
+                postKioskStatus("Tanımlı NFC kart/etiket bulunamadı.", false)
                 return@launch
             }
             recordAttendanceForEmployee(employee, AuthMethod.NFC, explicitEvent)
@@ -390,7 +543,7 @@ class AttendanceViewModel(
         viewModelScope.launch {
             val employee = QrBarcodeLookup.resolveEmployee(employeeDao, rawCode)
             if (employee == null) {
-                _uiState.value = _uiState.value.copy(statusMessage = "Tanımlı QR/Barkod kaydı bulunamadı.")
+                postKioskStatus("Tanımlı QR/Barkod kaydı bulunamadı.", false)
                 return@launch
             }
             recordAttendanceForEmployee(employee, AuthMethod.QR, explicitEvent)
@@ -411,6 +564,16 @@ class AttendanceViewModel(
 
     fun logoutRole() {
         _uiState.value = _uiState.value.copy(activeRole = null, roleMessage = null)
+    }
+
+    fun logoutDueToInactivity() {
+        _uiState.value = _uiState.value.copy(
+            activeRole = null,
+            roleMessage = null,
+            statusMessage = "Güvenlik nedeniyle yetkili oturumu zaman aşımına uğradı.",
+            statusMessageId = System.currentTimeMillis(),
+            lastActionSuccess = null
+        )
     }
 
     fun changeRolePin(targetRole: UserRole, newPin: String) {
@@ -463,10 +626,16 @@ class AttendanceViewModel(
             return
         }
 
+        if (_departments.value.isEmpty()) {
+            postRoleMessage("Tanımlı birim bulunmuyor. Lütfen önce Yönetici > Sistem Ayarları'ndan birim ekleyin.")
+            return
+        }
+
         viewModelScope.launch {
             val cleanTc4 = tcLast4.filter { it.isDigit() }.take(4)
-            if (cleanTc4.length != 4 || fullName.isBlank() || pin.length < 4) {
-                postRoleMessage("Ad soyad, 4 haneli T.C. son 4 ve en az 4 haneli PIN zorunludur.")
+            val normDept = BackupManager.normalizeDepartmentName(department)
+            if (cleanTc4.length != 4 || fullName.isBlank() || pin.length < 4 || normDept.isEmpty()) {
+                postRoleMessage("Ad soyad, 4 haneli T.C. son 4, en az 4 haneli PIN ve birim seçimi zorunludur.")
                 return@launch
             }
 
@@ -478,7 +647,7 @@ class AttendanceViewModel(
                         tcLast4 = cleanTc4,
                         pinHash = PinHasher.hash(pin),
                         fullName = fullName.trim(),
-                        department = department.trim().ifEmpty { "Genel" },
+                        department = normDept,
                         shiftId = scheduleId,
                         photoPath = photoPath?.takeIf { it.isNotBlank() },
                         nfcTagId = nfcTagId?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
@@ -502,7 +671,7 @@ class AttendanceViewModel(
                     targetId = newId.toString(),
                     action = "CREATE_EMPLOYEE",
                     beforeSummary = null,
-                    afterSummary = "fullName=${fullName.trim()}, tcLast4=$cleanTc4",
+                    afterSummary = "fullName=${fullName.trim()}, dept=$normDept, tcLast4=$cleanTc4",
                     createdAtEpoch = now
                 )
             )
@@ -534,8 +703,9 @@ class AttendanceViewModel(
                 return@launch
             }
             val cleanTc4 = tcLast4.filter { it.isDigit() }.take(4)
-            if (cleanTc4.length != 4 || fullName.isBlank()) {
-                postRoleMessage("Ad soyad ve 4 haneli T.C. son 4 zorunludur.")
+            val normDept = BackupManager.normalizeDepartmentName(department)
+            if (cleanTc4.length != 4 || fullName.isBlank() || normDept.isEmpty()) {
+                postRoleMessage("Ad soyad, birim ve 4 haneli T.C. son 4 zorunludur.")
                 return@launch
             }
             val updatedPinHash = if (!newPin.isNullOrBlank()) {
@@ -551,7 +721,7 @@ class AttendanceViewModel(
             val updated = existing.copy(
                 fullName = fullName.trim(),
                 tcLast4 = cleanTc4,
-                department = department.trim().ifEmpty { "Genel" },
+                department = normDept,
                 pinHash = updatedPinHash,
                 photoPath = photoPath?.takeIf { it.isNotBlank() },
                 nfcTagId = nfcTagId?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
@@ -571,8 +741,8 @@ class AttendanceViewModel(
                     targetTable = "employees",
                     targetId = existing.id.toString(),
                     action = "UPDATE_EMPLOYEE",
-                    beforeSummary = "name=${existing.fullName}, active=${existing.isActive}",
-                    afterSummary = "name=${updated.fullName}, active=${updated.isActive}",
+                    beforeSummary = "name=${existing.fullName}, dept=${existing.department}, active=${existing.isActive}",
+                    afterSummary = "name=${updated.fullName}, dept=${updated.department}, active=${updated.isActive}",
                     createdAtEpoch = System.currentTimeMillis()
                 )
             )
@@ -595,8 +765,9 @@ class AttendanceViewModel(
 
         viewModelScope.launch {
             val parsedDate = runCatching { LocalDate.parse(dateIso.trim()) }.getOrNull()
-            val parsedTime = runCatching { LocalTime.parse(timeHm.trim()) }.getOrNull()
-            if (parsedDate == null || parsedTime == null) {
+            val normalizedTime = normalizeClockTime(timeHm)
+            val parsedTime = normalizedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+            if (parsedDate == null || parsedTime == null || normalizedTime == null) {
                 postRoleMessage("Tarih (YYYY-MM-DD) ve Saat (SS:DD) formatı geçersiz.")
                 return@launch
             }
@@ -619,11 +790,12 @@ class AttendanceViewModel(
                     targetId = entry.logUuid,
                     action = "MANUAL_LOG_ADD",
                     beforeSummary = null,
-                    afterSummary = "empId=$employeeId, type=${eventType.name}, at=$dateIso $timeHm",
+                    afterSummary = "empId=$employeeId, type=${eventType.name}, at=$dateIso $normalizedTime",
                     createdAtEpoch = System.currentTimeMillis()
                 )
             )
-            postRoleMessage("Manuel ${eventType.name} kaydı eklendi ($dateIso $timeHm).")
+            postRoleMessage("Manuel ${eventType.name} kaydı eklendi ($dateIso $normalizedTime).")
+            triggerBackgroundSheetsSync()
         }
     }
 
@@ -852,8 +1024,8 @@ class AttendanceViewModel(
             ?: WorkScheduleEntity(
                 name = "Standart Mesai",
                 workDaysMask = 31,
-                shiftStartMinutes = 510,
-                shiftEndMinutes = 1050,
+                shiftStartMinutes = 480,
+                shiftEndMinutes = 1020,
                 graceMinutes = 10
             )
 
@@ -886,6 +1058,7 @@ class AttendanceViewModel(
         viewModelScope.launch {
             val file = BackupManager.exportJsonBackup(
                 context = context,
+                departments = _departments.value,
                 employees = employees.value,
                 schedules = schedules.value,
                 holidays = holidays.value,
@@ -895,6 +1068,99 @@ class AttendanceViewModel(
             postRoleMessage(
                 if (shared) "Tam yedek oluşturuldu ve paylaşıma hazır: ${file.name}"
                 else "Tam yedek kaydedildi: ${file.name}"
+            )
+        }
+    }
+
+    fun importFullBackup(context: Context, uri: Uri) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Yedekten geri yükleme yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        viewModelScope.launch {
+            val summary = BackupManager.importJsonBackup(
+                context = context,
+                uri = uri,
+                existingEmployees = employees.value,
+                employeeDao = employeeDao,
+                scheduleDao = scheduleDao,
+                holidayDao = holidayDao
+            )
+            if (summary == null) {
+                postRoleMessage("Yedek dosyası okunamadı veya formatı geçersiz.")
+                return@launch
+            }
+            val mergedDepts = (_departments.value + summary.departmentsRestored)
+                .map { BackupManager.normalizeDepartmentName(it) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sorted()
+            persistDepartments(mergedDepts)
+
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = UserRole.ADMIN.name,
+                    targetTable = "backup_restore",
+                    targetId = "JSON_IMPORT",
+                    action = "RESTORE_JSON_BACKUP",
+                    beforeSummary = null,
+                    afterSummary = "emp=${summary.employeesRestored}, sched=${summary.schedulesRestored}, hol=${summary.holidaysRestored}",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage(
+                "Yedek yüklendi: ${summary.employeesRestored} personel, ${summary.schedulesRestored} mesai, ${summary.holidaysRestored} tatil."
+            )
+        }
+    }
+
+    fun exportEmployeeCsvTemplate(context: Context) {
+        viewModelScope.launch {
+            val file = BackupManager.exportEmployeeCsvTemplate(context)
+            val shared = ReportExporter.shareReportFile(context, file, "text/csv")
+            postRoleMessage(
+                if (shared) "Örnek CSV şablonu paylaşıma hazır: ${file.name}"
+                else "Örnek CSV şablonu kaydedildi: ${file.name}"
+            )
+        }
+    }
+
+    fun importEmployeesCsv(context: Context, uri: Uri) {
+        val role = _uiState.value.activeRole
+        if (role != UserRole.ADMIN && role != UserRole.HR) {
+            postRoleMessage("Toplu personel yükleme için İK veya Yönetici yetkisi gerekir.")
+            return
+        }
+        viewModelScope.launch {
+            val defaultShiftId = scheduleDao.getDefault()?.id ?: 1L
+            val summary = BackupManager.importEmployeesFromCsv(
+                context = context,
+                uri = uri,
+                existingEmployees = employees.value,
+                defaultShiftId = defaultShiftId,
+                employeeDao = employeeDao
+            )
+            if (summary.discoveredDepartments.isNotEmpty()) {
+                val merged = (_departments.value + summary.discoveredDepartments)
+                    .map { BackupManager.normalizeDepartmentName(it) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .sorted()
+                persistDepartments(merged)
+            }
+            auditDao.insert(
+                AuditLogEntity(
+                    actorRole = role.name,
+                    targetTable = "employees",
+                    targetId = "CSV_IMPORT",
+                    action = "BULK_IMPORT_CSV",
+                    beforeSummary = null,
+                    afterSummary = "imported=${summary.importedCount}, skipped=${summary.skippedCount}",
+                    createdAtEpoch = System.currentTimeMillis()
+                )
+            )
+            postRoleMessage(
+                "Toplu CSV tamamlandı: ${summary.importedCount} personel eklendi, ${summary.skippedCount} satır atlandı."
             )
         }
     }

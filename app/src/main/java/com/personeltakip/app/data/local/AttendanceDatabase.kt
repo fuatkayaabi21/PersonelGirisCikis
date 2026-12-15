@@ -45,13 +45,14 @@ abstract class AttendanceDatabase : RoomDatabase() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
                         Executors.newSingleThreadExecutor().execute {
+                            // Varsayılan mesai: Pazartesi-Cuma (mask=31), 08:00 (480 dk) - 17:00 (1020 dk), 10 dk tolerans
                             db.execSQL(
                                 """
                                 INSERT OR IGNORE INTO work_schedules
                                 (name, workDaysMask, shiftStartMinutes, shiftEndMinutes, graceMinutes, breakTrackingEnabled, defaultBreakMinutes, isDefault)
                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                                 """.trimIndent(),
-                                arrayOf("Standart Mesai", 31, 510, 1050, 10, 1, 0, 1)
+                                arrayOf("Standart Mesai", 31, 480, 1020, 10, 1, 0, 1)
                             )
                             val fallbackSamples = listOf(
                                 Triple("2026-01-01", HolidayType.OFFICIAL.name, "Yılbaşı"),

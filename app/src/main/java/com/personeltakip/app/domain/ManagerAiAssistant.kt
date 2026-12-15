@@ -56,24 +56,25 @@ object ManagerAiAssistant {
     ): String = withContext(Dispatchers.IO) {
         val localSummary = generateLocalSummary(periodLabel, rows, question)
         val cleanUrl = endpointUrl.trim()
-        if (mode == AiAssistantMode.LOCAL_RULE_ENGINE ||
-            (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://"))
-        ) {
-            return@withContext localSummary
+
+        if (mode == AiAssistantMode.LOCAL_RULE_ENGINE) {
+            return@withContext "[Yerel / Çevrimdışı AI Analizi]\n$localSummary"
+        }
+
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            return@withContext "[Uyarı: Harici AI Endpoint URL tanımlı değil (Sistem Ayarları'ndan ekleyin) — Yerel analiz gösteriliyor]\n\n$localSummary"
         }
 
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(cleanUrl).openConnection() as? HttpURLConnection)
-                ?: return@withContext "$localSummary\n\n[Harici AI bağlantısı kurulamadı; yerel analiz gösteriliyor.]"
+                ?: return@withContext "[Uyarı: Harici AI bağlantısı kurulamadı — Yerel analiz gösteriliyor]\n\n$localSummary"
 
-            val promptText = """
-                Aşağıdaki aylık personel devam özetini yönetici için kısa, net ve aksiyon odaklı yorumla.
-                Eksik çıkışlarda "Giriş yaptı, çıkış yapmadı" ifadesini koru.
-                Soru: ${question.ifBlank { "Aylık genel durum ve dikkat edilmesi gerekenler" }}
-                Özet Verisi:
-                $localSummary
-            """.trimIndent()
+            val promptText = "" +
+                "Aşağıdaki aylık personel devam özetini yönetici için kısa, net ve aksiyon odaklı yorumla.\n" +
+                "Eksik çıkışlarda \"Giriş yaptı, çıkış yapmadı\" ifadesini koru.\n" +
+                "Soru: ${question.ifBlank { "Aylık genel durum ve dikkat edilmesi gerekenler" }}\n" +
+                "Özet Verisi:\n$localSummary"
 
             val bodyJson = JSONObject().apply {
                 put("prompt", promptText)
@@ -93,7 +94,7 @@ object ManagerAiAssistant {
             conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
 
             if (conn.responseCode !in 200..299) {
-                return@withContext "$localSummary\n\n[Harici AI yanıt kodu: ${conn.responseCode}; yerel analiz gösteriliyor.]"
+                return@withContext "[Uyarı: Harici AI yanıt kodu ${conn.responseCode} — Yerel analiz gösteriliyor]\n\n$localSummary"
             }
 
             val rawResponse = conn.inputStream.bufferedReader().use { it.readText() }
@@ -103,9 +104,9 @@ object ManagerAiAssistant {
                 ?: json?.optString("text")?.takeIf { it.isNotBlank() }
                 ?: rawResponse
 
-            "$reply\n\n---\n$localSummary"
+            "[Harici Bulut AI Yanıtı]\n$reply\n\n---\n$localSummary"
         } catch (_: Exception) {
-            "$localSummary\n\n[Harici AI erişimi başarısız oldu; çevrimdışı yerel analiz sunuldu.]"
+            "[Uyarı: Harici AI erişimi başarısız oldu — Çevrimdışı yerel analiz sunuldu]\n\n$localSummary"
         } finally {
             conn?.disconnect()
         }
