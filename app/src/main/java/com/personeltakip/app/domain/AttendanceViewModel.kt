@@ -49,6 +49,8 @@ data class KioskUiState(
     val pendingPinForCandidateId: Long? = null,
     val selectedEventType: EventType? = null,
     val statusMessage: String? = null,
+    val statusMessageId: Long = 0L,
+    val lastActionSuccess: Boolean? = null,
     val activeRole: UserRole? = null,
     val roleMessage: String? = null,
     val roleMessageId: Long = 0L
@@ -82,6 +84,9 @@ class AttendanceViewModel(
 
     private val _tabletUsageMode = MutableStateFlow(TabletUsageMode.KIOSK)
     val tabletUsageMode: StateFlow<TabletUsageMode> = _tabletUsageMode.asStateFlow()
+
+    private val _pendingNfcAssignUid = MutableStateFlow<String?>(null)
+    val pendingNfcAssignUid: StateFlow<String?> = _pendingNfcAssignUid.asStateFlow()
 
     val employees: StateFlow<List<EmployeeEntity>> = employeeDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -122,6 +127,26 @@ class AttendanceViewModel(
             roleMessage = msg,
             roleMessageId = System.currentTimeMillis()
         )
+    }
+
+    private fun postKioskStatus(msg: String, success: Boolean?) {
+        _uiState.value = _uiState.value.copy(
+            statusMessage = msg,
+            statusMessageId = System.currentTimeMillis(),
+            lastActionSuccess = success
+        )
+    }
+
+    fun onNfcTagScannedInPortal(tagId: String) {
+        val clean = tagId.trim().uppercase()
+        if (clean.isNotEmpty()) {
+            _pendingNfcAssignUid.value = clean
+            postRoleMessage("NFC kart okutuldu: $clean")
+        }
+    }
+
+    fun consumePendingNfcAssignUid() {
+        _pendingNfcAssignUid.value = null
     }
 
     private suspend fun ensureDefaultRolePins() {
@@ -343,7 +368,9 @@ class AttendanceViewModel(
                 candidates = emptyList(),
                 pendingPinForCandidateId = null,
                 selectedEventType = null,
-                statusMessage = finalMsg
+                statusMessage = finalMsg,
+                statusMessageId = System.currentTimeMillis(),
+                lastActionSuccess = insertedId > 0
             )
         }
     }
@@ -848,6 +875,27 @@ class AttendanceViewModel(
     fun refreshMonthlyRows(yearMonth: YearMonth, zoneId: ZoneId = ZoneId.systemDefault()) {
         viewModelScope.launch {
             _monthlyRows.value = computeMonthlyRowsSuspend(yearMonth, zoneId)
+        }
+    }
+
+    fun exportFullBackup(context: Context) {
+        if (_uiState.value.activeRole != UserRole.ADMIN) {
+            postRoleMessage("Tam yedekleme yalnızca Yönetici yetkisindedir.")
+            return
+        }
+        viewModelScope.launch {
+            val file = BackupManager.exportJsonBackup(
+                context = context,
+                employees = employees.value,
+                schedules = schedules.value,
+                holidays = holidays.value,
+                logs = recentLogs.value
+            )
+            val shared = ReportExporter.shareReportFile(context, file, "application/json")
+            postRoleMessage(
+                if (shared) "Tam yedek oluşturuldu ve paylaşıma hazır: ${file.name}"
+                else "Tam yedek kaydedildi: ${file.name}"
+            )
         }
     }
 

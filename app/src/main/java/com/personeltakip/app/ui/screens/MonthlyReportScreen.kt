@@ -2,7 +2,10 @@ package com.personeltakip.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personeltakip.app.data.local.EmployeeEntity
+import com.personeltakip.app.data.model.EventType
 import com.personeltakip.app.domain.MonthlyEmployeeMetrics
 import com.personeltakip.app.domain.MonthlyReportCalculator
 import com.personeltakip.app.ui.components.BrandHeaderBlock
@@ -46,6 +50,7 @@ import com.personeltakip.app.ui.components.EmployeeAvatar
 import com.personeltakip.app.ui.components.StatusPill
 import com.personeltakip.app.ui.theme.AppColors
 import com.personeltakip.app.ui.theme.darkFieldColors
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -65,11 +70,22 @@ fun MonthlyReportScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onExportFormat: (String) -> Unit,
+    onAddManualLog: (employeeId: Long, eventType: EventType, dateIso: String, timeHm: String, note: String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(ReportFilter.ALL) }
+    var selectedDept by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+
+    var fixTargetEmployee by remember { mutableStateOf<EmployeeEntity?>(null) }
+    var fixDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var fixTime by remember { mutableStateOf("17:30") }
+    var fixNote by remember { mutableStateOf("Eksik çıkış rapordan düzeltildi") }
+
+    val departments = remember(reportRows) {
+        reportRows.map { it.first.department }.filter { it.isNotBlank() }.distinct().sorted()
+    }
 
     val trLocale = remember { Locale("tr", "TR") }
     val monthLabel = remember(yearMonth) {
@@ -99,11 +115,12 @@ fun MonthlyReportScreen(
                 ReportFilter.MISSING_CHECKOUT -> m.missingCheckoutCount > 0
                 ReportFilter.HIGH_LATE -> m.lateArrivalRatePercent > 10.0
             }
+            val matchesDept = selectedDept == null || emp.department == selectedDept
             val matchesSearch = q.isEmpty() ||
                 emp.fullName.lowercase().contains(q) ||
                 emp.department.lowercase().contains(q) ||
                 emp.tcLast4.contains(q)
-            matchesFilter && matchesSearch
+            matchesFilter && matchesDept && matchesSearch
         }
     }
 
@@ -224,22 +241,32 @@ fun MonthlyReportScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
                         selected = activeFilter == ReportFilter.ALL,
                         onClick = { activeFilter = ReportFilter.ALL },
-                        label = { Text("Tüm Personeller (${reportRows.size})") }
+                        label = { Text("Tümü (${reportRows.size})") }
                     )
                     FilterChip(
                         selected = activeFilter == ReportFilter.MISSING_CHECKOUT,
                         onClick = { activeFilter = ReportFilter.MISSING_CHECKOUT },
-                        label = { Text("Eksik Çıkışı Olanlar ($missingEmployeesCount)") }
+                        label = { Text("Eksik Çıkış ($missingEmployeesCount)") }
                     )
                     FilterChip(
                         selected = activeFilter == ReportFilter.HIGH_LATE,
                         onClick = { activeFilter = ReportFilter.HIGH_LATE },
-                        label = { Text("Geç Kalanlar (> %10)") }
+                        label = { Text("Geç Kalan (> %10)") }
                     )
+                    departments.forEach { dept ->
+                        FilterChip(
+                            selected = selectedDept == dept,
+                            onClick = { selectedDept = if (selectedDept == dept) null else dept },
+                            label = { Text(dept) }
+                        )
+                    }
                 }
 
                 OutlinedTextField(
@@ -275,7 +302,8 @@ fun MonthlyReportScreen(
                         Text("ORT. GİRİŞ", color = AppColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(0.9f))
                         Text("ORT. ERKEN ÇIKIŞ", color = AppColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1.1f))
                         Text("ORT. MESAİ", color = AppColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1.0f))
-                        Text("EKSİK ÇIKIŞ DURUMU", color = AppColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1.8f))
+                        Text("EKSİK ÇIKIŞ DURUMU", color = AppColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1.6f))
+                        Text("İŞLEM", color = AppColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1.0f))
                     }
                     HorizontalDivider(color = AppColors.Border)
 
@@ -312,7 +340,7 @@ fun MonthlyReportScreen(
                                 Text(avgIn, color = AppColors.TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(0.9f))
                                 Text(avgEarlyOut, color = AppColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1.1f))
                                 Text(avgWork, color = AppColors.TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1.0f))
-                                Row(modifier = Modifier.weight(1.8f)) {
+                                Row(modifier = Modifier.weight(1.6f)) {
                                     if (m.missingCheckoutCount > 0) {
                                         StatusPill(
                                             text = "⚠ ${m.missingCheckoutCount} Gün — Giriş Var, Çıkış Yok",
@@ -322,6 +350,23 @@ fun MonthlyReportScreen(
                                         StatusPill(text = "0 (Sorunsuz)", color = AppColors.Green)
                                     }
                                 }
+                                Row(modifier = Modifier.weight(1.0f)) {
+                                    OutlinedButton(
+                                        onClick = { fixTargetEmployee = emp },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (m.missingCheckoutCount > 0) AppColors.Amber else AppColors.Border
+                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Manuel Düzelt",
+                                            color = if (m.missingCheckoutCount > 0) AppColors.Amber else AppColors.TextPrimary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
                             }
                             HorizontalDivider(color = AppColors.Border.copy(alpha = 0.5f))
                         }
@@ -329,6 +374,56 @@ fun MonthlyReportScreen(
                 }
             }
         }
+    }
+
+    val targetEmp = fixTargetEmployee
+    if (targetEmp != null) {
+        AlertDialog(
+            onDismissRequest = { fixTargetEmployee = null },
+            containerColor = AppColors.CardSurface,
+            title = { Text("Manuel Çıkış Ekle — ${targetEmp.fullName}", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = fixDate,
+                        onValueChange = { fixDate = it },
+                        label = { Text("Tarih (YYYY-MM-DD)") },
+                        singleLine = true,
+                        colors = darkFieldColors()
+                    )
+                    OutlinedTextField(
+                        value = fixTime,
+                        onValueChange = { fixTime = it },
+                        label = { Text("Çıkış Saati (SS:DD)") },
+                        singleLine = true,
+                        colors = darkFieldColors()
+                    )
+                    OutlinedTextField(
+                        value = fixNote,
+                        onValueChange = { fixNote = it },
+                        label = { Text("Açıklama") },
+                        singleLine = true,
+                        colors = darkFieldColors()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAddManualLog(targetEmp.id, EventType.OUT, fixDate, fixTime, fixNote)
+                        fixTargetEmployee = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Amber)
+                ) {
+                    Text("ÇIKIŞ KAYDET", color = Color(0xFF1F1300), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { fixTargetEmployee = null }) {
+                    Text("İptal", color = AppColors.TextPrimary)
+                }
+            }
+        )
     }
 }
 

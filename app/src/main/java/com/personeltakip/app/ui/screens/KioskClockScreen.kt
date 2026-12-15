@@ -51,6 +51,7 @@ import com.personeltakip.app.data.local.AttendanceLogEntity
 import com.personeltakip.app.data.local.EmployeeEntity
 import com.personeltakip.app.data.model.EventType
 import com.personeltakip.app.data.model.TabletUsageMode
+import com.personeltakip.app.domain.KioskSoundFeedback
 import com.personeltakip.app.ui.components.BrandHeaderBlock
 import com.personeltakip.app.ui.components.EmployeeAvatar
 import com.personeltakip.app.ui.components.StatusPill
@@ -88,6 +89,8 @@ fun KioskClockScreen(
     recentLogs: List<AttendanceLogEntity>,
     breakTrackingEnabled: Boolean,
     statusMessage: String?,
+    statusMessageId: Long,
+    lastActionSuccess: Boolean?,
     onSubmitTc4AndPin: (tcLast4: String, pin: String, explicitEvent: EventType?) -> Unit,
     onSubmitQrCode: (qrCode: String, explicitEvent: EventType?) -> Unit,
     onSelectCandidate: (employeeId: Long) -> Unit,
@@ -111,6 +114,18 @@ fun KioskClockScreen(
             nowTime = LocalTime.now()
             nowDate = LocalDate.now()
             delay(1000L)
+        }
+    }
+
+    LaunchedEffect(statusMessageId) {
+        if (statusMessageId > 0L && !statusMessage.isNullOrBlank()) {
+            when (lastActionSuccess) {
+                true -> KioskSoundFeedback.playSuccess()
+                false -> KioskSoundFeedback.playError()
+                null -> Unit
+            }
+            delay(6500L)
+            onClearKiosk()
         }
     }
 

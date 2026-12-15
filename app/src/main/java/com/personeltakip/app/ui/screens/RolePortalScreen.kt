@@ -50,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,9 @@ fun RolePortalScreen(
     auditLogs: List<AuditLogEntity>,
     initialConfig: AdminIntegrationConfig,
     defaultSchedule: WorkScheduleEntity?,
+    pendingNfcAssignUid: String?,
+    onConsumePendingNfcUid: () -> Unit,
+    onExportBackup: () -> Unit,
     onLoginRole: (UserRole, String) -> Unit,
     onLogoutRole: () -> Unit,
     onAddEmployee: (tcLast4: String, pin: String, fullName: String, department: String, photoPath: String?, nfcTagId: String?, qrCode: String?) -> Unit,
@@ -226,6 +230,13 @@ fun RolePortalScreen(
                 institutionLogoPath = saved
                 Toast.makeText(context, "Kurum logosu seçildi. Kaydet butonuna basın.", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    LaunchedEffect(pendingNfcAssignUid) {
+        if (!pendingNfcAssignUid.isNullOrBlank() && selectedTab == PortalTab.EMPLOYEES) {
+            empNfcTag = pendingNfcAssignUid
+            onConsumePendingNfcUid()
         }
     }
 
@@ -703,15 +714,32 @@ fun RolePortalScreen(
                                             colors = darkFieldColors(),
                                             modifier = Modifier.fillMaxWidth()
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             OutlinedTextField(
                                                 value = empNfcTag,
                                                 onValueChange = { empNfcTag = it },
-                                                label = { Text("NFC Kart UID") },
+                                                label = { Text("NFC Kart UID (Kartı tablete yaklaştırın)") },
                                                 singleLine = true,
                                                 colors = darkFieldColors(),
                                                 modifier = Modifier.weight(1f)
                                             )
+                                            OutlinedButton(
+                                                onClick = {
+                                                    Toast.makeText(context, "NFC kartı tabletin arkasına yaklaştırın; UID otomatik dolacaktır.", Toast.LENGTH_SHORT).show()
+                                                },
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, AppColors.Cyan)
+                                            ) {
+                                                Text("Kart Okut", color = AppColors.Cyan, fontSize = 11.sp)
+                                            }
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             OutlinedTextField(
                                                 value = empQrCode,
                                                 onValueChange = { empQrCode = it },
@@ -720,6 +748,17 @@ fun RolePortalScreen(
                                                 colors = darkFieldColors(),
                                                 modifier = Modifier.weight(1f)
                                             )
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val prefix = initialConfig.institutionName.trim().take(4).uppercase().ifEmpty { "PER" }
+                                                    val suffix = empTc4.ifBlank { (1000..9999).random().toString() }
+                                                    empQrCode = "$prefix-$suffix-${(10..99).random()}"
+                                                },
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, AppColors.Purple)
+                                            ) {
+                                                Text("Barkod Üret", color = AppColors.Purple, fontSize = 11.sp)
+                                            }
                                         }
 
                                         if (editingEmployeeId != null) {
@@ -1167,6 +1206,14 @@ fun RolePortalScreen(
                                                 colors = darkFieldColors(),
                                                 modifier = Modifier.fillMaxWidth()
                                             )
+                                            OutlinedButton(
+                                                onClick = onExportBackup,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, AppColors.Cyan),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("TAM VERİTABANI YEDEĞİ AL (JSON)", color = AppColors.Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
                                             Button(
                                                 onClick = {
                                                     onSaveIntegrationConfig(

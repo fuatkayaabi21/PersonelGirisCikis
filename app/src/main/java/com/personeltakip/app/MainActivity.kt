@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
             NfcTagReader.enableReaderMode(this) { uidHex ->
                 if (isKioskScreenActive) {
                     viewModel.submitNfcTag(uidHex)
+                } else {
+                    viewModel.onNfcTagScannedInPortal(uidHex)
                 }
             }
         }
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 val auditLogs by viewModel.auditLogs.collectAsState()
                 val integrationConfig by viewModel.integrationConfig.collectAsState()
                 val tabletUsageMode by viewModel.tabletUsageMode.collectAsState()
+                val pendingNfcAssignUid by viewModel.pendingNfcAssignUid.collectAsState()
                 val scope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
 
@@ -126,6 +129,8 @@ class MainActivity : ComponentActivity() {
                                 recentLogs = recentLogs,
                                 breakTrackingEnabled = breakTrackingEnabled,
                                 statusMessage = uiState.statusMessage,
+                                statusMessageId = uiState.statusMessageId,
+                                lastActionSuccess = uiState.lastActionSuccess,
                                 onSubmitTc4AndPin = { tc4, pin, explicitEvent ->
                                     selectedCandidateId = null
                                     viewModel.submitTc4AndPin(tc4, pin, explicitEvent)
@@ -160,6 +165,9 @@ class MainActivity : ComponentActivity() {
                                 auditLogs = auditLogs,
                                 initialConfig = integrationConfig,
                                 defaultSchedule = defaultSchedule,
+                                pendingNfcAssignUid = pendingNfcAssignUid,
+                                onConsumePendingNfcUid = { viewModel.consumePendingNfcAssignUid() },
+                                onExportBackup = { viewModel.exportFullBackup(this) },
                                 onLoginRole = { role, pin -> viewModel.loginRole(role, pin) },
                                 onLogoutRole = { viewModel.logoutRole() },
                                 onAddEmployee = { tc4, pin, name, dept, photo, nfc, qr ->
@@ -232,6 +240,10 @@ class MainActivity : ComponentActivity() {
                                 onNextMonth = { reportYearMonth = reportYearMonth.plusMonths(1) },
                                 onExportFormat = { fmt ->
                                     viewModel.exportMonthlyReports(this, fmt, reportYearMonth)
+                                },
+                                onAddManualLog = { empId, eventType, dateIso, timeHm, note ->
+                                    viewModel.addManualAttendanceLog(empId, eventType, dateIso, timeHm, note)
+                                    viewModel.refreshMonthlyRows(reportYearMonth)
                                 },
                                 onBack = { currentRoute = AppRoute.ROLE_PORTAL },
                                 modifier = Modifier.padding(innerPadding)
