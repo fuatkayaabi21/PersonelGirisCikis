@@ -767,7 +767,7 @@ class AttendanceViewModel(
             val parsedDate = runCatching { LocalDate.parse(dateIso.trim()) }.getOrNull()
             val normalizedTime = normalizeClockTime(timeHm)
             val parsedTime = normalizedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-            if (parsedDate == null || parsedTime == null || normalizedTime == null) {
+            if (parsedDate == null || parsedTime == null) {
                 postRoleMessage("Tarih (YYYY-MM-DD) ve Saat (SS:DD) formatı geçersiz.")
                 return@launch
             }

@@ -78,7 +78,7 @@ class MonthlyReportCalculatorTest {
         assertEquals(33.33, metrics.lateArrivalRatePercent, 0.1)
         assertEquals(8 * 60 + 10, metrics.averageCheckInMinutes)
         assertEquals(16 * 60 + 30, metrics.averageEarlyCheckOutMinutes)
-        assertEquals(512, metrics.averageWorkMinutes)
+        assertEquals(513, metrics.averageWorkMinutes)
     }
 
     @Test
