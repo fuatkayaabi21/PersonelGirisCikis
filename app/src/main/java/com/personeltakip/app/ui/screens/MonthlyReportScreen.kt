@@ -50,7 +50,7 @@ import com.personeltakip.app.ui.components.BrandHeaderBlock
 import com.personeltakip.app.ui.components.EmployeeAvatar
 import com.personeltakip.app.ui.components.SmartTimeInputField
 import com.personeltakip.app.ui.components.StatusPill
-import com.personeltakip.app.ui.components.appFieldColors
+import com.personeltakip.app.ui.theme.appFieldColors
 import com.personeltakip.app.ui.theme.AppColors
 import java.time.LocalDate
 import java.time.YearMonth
