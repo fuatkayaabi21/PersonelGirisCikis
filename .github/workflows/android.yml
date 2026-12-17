@@ -29,8 +29,11 @@ jobs:
       - name: Run unit tests
         run: gradle testDebugUnitTest --stacktrace
 
-        - name: Generate Fixed Debug Keystore
-        run: test -f app/deterministic-debug.keystore || keytool -genkeypair -v -keystore app/deterministic-debug.keystore -storepass personeltakip -alias personeltakip -keypass personeltakip -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=PersonelTakip, OU=PDKS, O=Kurumsal, L=Diyarbakir, ST=TR, C=TR"
+- name: Generate Fixed Debug Keystore
+        run: |
+          if [ ! -f app/deterministic-debug.keystore ]; then
+            keytool -genkeypair -v -keystore app/deterministic-debug.keystore -storepass personeltakip -alias personeltakip -keypass personeltakip -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=PersonelTakip, OU=PDKS, O=Kurumsal, L=Diyarbakir, ST=TR, C=TR'
+          fi
 
       - name: Assemble debug APK
         run: gradle assembleDebug --stacktrace
