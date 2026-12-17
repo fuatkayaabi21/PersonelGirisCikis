@@ -92,7 +92,7 @@ import com.personeltakip.app.ui.components.FeatureToggleRow
 import com.personeltakip.app.ui.components.QrPreviewBox
 import com.personeltakip.app.ui.components.SmartTimeInputField
 import com.personeltakip.app.ui.components.StatusPill
-import com.personeltakip.app.ui.components.appFieldColors
+import com.personeltakip.app.ui.theme.appFieldColors
 import com.personeltakip.app.ui.components.eventDisplayLabelAndColor
 import com.personeltakip.app.ui.theme.AppColors
 import java.io.File
