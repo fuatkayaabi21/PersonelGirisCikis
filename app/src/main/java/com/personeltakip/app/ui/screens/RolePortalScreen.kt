@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -94,7 +95,7 @@ import com.personeltakip.app.ui.components.FeatureToggleRow
 import com.personeltakip.app.ui.components.QrPreviewBox
 import com.personeltakip.app.ui.components.SmartTimeInputField
 import com.personeltakip.app.ui.components.StatusPill
-import com.personeltakip.app.ui.components.appFieldColors
+import com.personeltakip.app.ui.theme.appFieldColors
 import com.personeltakip.app.ui.components.eventDisplayLabelAndColor
 import com.personeltakip.app.ui.theme.AppColors
 import java.io.File
@@ -555,7 +556,7 @@ fun RolePortalScreen(
                         holidays = holidays,
                         leaves = leaves,
                         onSaveHrOperationalToggles = onSaveHrOperationalToggles,
-                        onUpdateDefaultSchedule = onUpdateDefaultSchedule,
+                        onUpdateDefaultSchedule = onUpdateSchedule,
                         onSaveCustomSchedule = onSaveCustomSchedule,
                         onDeleteCustomSchedule = onDeleteCustomSchedule,
                         onAddLeaveEntry = onAddLeaveEntry,

@@ -42,7 +42,7 @@ import com.personeltakip.app.data.model.LeaveType
 import com.personeltakip.app.ui.components.FeatureToggleRow
 import com.personeltakip.app.ui.components.SmartTimeInputField
 import com.personeltakip.app.ui.components.StatusPill
-import com.personeltakip.app.ui.components.appFieldColors
+import com.personeltakip.app.ui.theme.appFieldColors
 import com.personeltakip.app.ui.components.formatMinutesToTime
 import com.personeltakip.app.ui.components.parseMinutesFromTime
 import com.personeltakip.app.ui.theme.AppColors
