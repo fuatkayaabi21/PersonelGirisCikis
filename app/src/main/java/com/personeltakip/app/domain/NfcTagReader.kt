@@ -11,6 +11,15 @@ object NfcTagReader {
         return adapter != null && adapter.isEnabled
     }
 
+    /**
+     * Modern Android ve iOS cihazların HCE/cüzdan modunda ürettiği 4 byte'lık 08 ön ekli
+     * rastgele (dinamik) kimlikleri tespit eder.
+     */
+    fun isDynamicPhoneUid(uidHex: String): Boolean {
+        val clean = uidHex.trim().uppercase()
+        return clean.length == 8 && clean.startsWith("08")
+    }
+
     fun enableReaderMode(
         activity: Activity,
         onTagUid: (String) -> Unit

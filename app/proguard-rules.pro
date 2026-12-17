@@ -1,1 +1,2 @@
-# Personel Takip ProGuard rules
+-keep class com.personeltakip.app.data.** { *; }
+-keep class com.personeltakip.app.domain.** { *; }

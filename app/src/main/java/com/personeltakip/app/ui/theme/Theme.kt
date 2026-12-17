@@ -174,9 +174,6 @@ fun appFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-fun darkFieldColors() = appFieldColors()
-
-@Composable
 fun PersonelTakipTheme(
     isLightTheme: Boolean = false,
     content: @Composable () -> Unit

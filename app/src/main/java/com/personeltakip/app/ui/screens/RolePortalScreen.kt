@@ -1,18 +1,16 @@
 package com.personeltakip.app.ui.screens
 
-import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,36 +22,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -77,47 +73,52 @@ import com.personeltakip.app.data.local.AttendanceLogEntity
 import com.personeltakip.app.data.local.AuditLogEntity
 import com.personeltakip.app.data.local.EmployeeEntity
 import com.personeltakip.app.data.local.HolidayEntryEntity
+import com.personeltakip.app.data.local.LeaveEntryEntity
 import com.personeltakip.app.data.local.WorkScheduleEntity
 import com.personeltakip.app.data.model.AiAssistantMode
 import com.personeltakip.app.data.model.EventType
 import com.personeltakip.app.data.model.HolidayType
+import com.personeltakip.app.data.model.IntegrationConfig
+import com.personeltakip.app.data.model.LeaveType
 import com.personeltakip.app.data.model.TabletUsageMode
 import com.personeltakip.app.data.model.UserRole
-import com.personeltakip.app.domain.AdminIntegrationConfig
+import com.personeltakip.app.data.sync.SyncDiagnosticResult
 import com.personeltakip.app.domain.EmployeePhotoCapture
-import com.personeltakip.app.domain.MonthlyReportCalculator
+import com.personeltakip.app.domain.LivePresenceRow
+import com.personeltakip.app.domain.PdfAssetHelper
 import com.personeltakip.app.ui.components.BrandHeaderBlock
 import com.personeltakip.app.ui.components.EmployeeAvatar
+import com.personeltakip.app.ui.components.FeatureToggleRow
+import com.personeltakip.app.ui.components.QrPreviewBox
 import com.personeltakip.app.ui.components.SmartTimeInputField
 import com.personeltakip.app.ui.components.StatusPill
+import com.personeltakip.app.ui.components.appFieldColors
 import com.personeltakip.app.ui.components.eventDisplayLabelAndColor
-import com.personeltakip.app.ui.components.normalizeClockTime
 import com.personeltakip.app.ui.theme.AppColors
-import com.personeltakip.app.ui.theme.appFieldColors
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private data class DayOption(val label: String, val bit: Int)
-
-private val weekDays = listOf(
-    DayOption("Pzt", 1),
-    DayOption("Sal", 2),
-    DayOption("Çar", 4),
-    DayOption("Per", 8),
-    DayOption("Cum", 16),
-    DayOption("Cmt", 32),
-    DayOption("Paz", 64)
-)
-
-private enum class PortalTab(val title: String, val icon: ImageVector) {
-    EMPLOYEES("Personel Yönetimi", Icons.Default.Person),
-    LOGS("Hareketler & Manuel", Icons.Default.Refresh),
-    SCHEDULE_HOLIDAY("Mesai & Tatil", Icons.Default.DateRange),
-    SETTINGS("Sistem Ayarları", Icons.Default.Settings),
-    AUDIT("Denetim Kayıtları", Icons.Default.Info)
+private enum class PortalTab(val title: String, val icon: ImageVector, val adminOnly: Boolean = false) {
+    EMPLOYEES("Personel", Icons.Default.Groups, false),
+    SHIFT_LEAVE("Mesai & İzin", Icons.Default.EventAvailable, false),
+    LOGS("Hareketler", Icons.Default.History, false),
+    AUDIT("Denetim", Icons.Default.Security, false),
+    SYSTEM("Sistem Ayarları", Icons.Default.Settings, true)
 }
+
+private val REST_DAY_LABELS = listOf(
+    0 to "Genel Takvim",
+    1 to "Pazartesi",
+    2 to "Salı",
+    3 to "Çarşamba",
+    4 to "Perşembe",
+    5 to "Cuma",
+    6 to "Cumartesi",
+    7 to "Pazar"
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -128,11 +129,16 @@ fun RolePortalScreen(
     departments: List<String>,
     employees: List<EmployeeEntity>,
     holidays: List<HolidayEntryEntity>,
+    schedules: List<WorkScheduleEntity>,
+    leaves: List<LeaveEntryEntity>,
     recentLogs: List<AttendanceLogEntity>,
     auditLogs: List<AuditLogEntity>,
-    initialConfig: AdminIntegrationConfig,
+    initialConfig: IntegrationConfig,
     defaultSchedule: WorkScheduleEntity?,
     pendingNfcAssignUid: String?,
+    syncDiagnostic: SyncDiagnosticResult,
+    serverClockWarning: String?,
+    adminFailedAttempts: Int,
     onConsumePendingNfcUid: () -> Unit,
     onAddDepartment: (String) -> Unit,
     onRemoveDepartment: (String) -> Unit,
@@ -141,15 +147,92 @@ fun RolePortalScreen(
     onImportBackup: (Uri) -> Unit,
     onDownloadCsvTemplate: () -> Unit,
     onImportEmployeesCsv: (Uri) -> Unit,
+    onExportAllQrBadgesPdf: () -> Unit,
+    onExportEmergencyRollCall: (inside: List<LivePresenceRow>, onBreak: List<LivePresenceRow>, taskOut: List<LivePresenceRow>) -> Unit,
     onLoginRole: (UserRole, String) -> Unit,
+    onRecoverAdminWithPuk: (String) -> Unit,
     onLogoutRole: () -> Unit,
-    onAddEmployee: (tcLast4: String, pin: String, fullName: String, department: String, photoPath: String?, nfcTagId: String?, qrCode: String?) -> Unit,
-    onUpdateEmployee: (id: Long, fullName: String, tcLast4: String, department: String, newPin: String?, photoPath: String?, nfcTagId: String?, qrCode: String?, isActive: Boolean) -> Unit,
-    onAddManualLog: (employeeId: Long, eventType: EventType, dateIso: String, timeHm: String, note: String) -> Unit,
-    onUpdateSchedule: (workDaysMask: Int, startMinutes: Int, endMinutes: Int, graceMinutes: Int, breakTracking: Boolean) -> Unit,
-    onAddBulkHolidays: (rawText: String, type: HolidayType) -> Unit,
-    onDeleteHoliday: (holidayId: Long) -> Unit,
-    onSaveIntegrationConfig: (AdminIntegrationConfig) -> Unit,
+    onAddEmployee: (
+        tc4: String,
+        pin: String,
+        name: String,
+        dept: String,
+        shiftId: Long,
+        photo: String?,
+        nfc: String?,
+        qr: String?,
+        leaveAllowance: Int,
+        customRestDay: Int,
+        assignmentEndDate: String?
+    ) -> Unit,
+    onUpdateEmployee: (
+        id: Long,
+        name: String,
+        tc4: String,
+        dept: String,
+        newPin: String?,
+        photo: String?,
+        nfc: String?,
+        qr: String?,
+        active: Boolean,
+        shiftId: Long?,
+        leaveAllowance: Int?,
+        customRestDay: Int?,
+        assignmentEndDate: String?
+    ) -> Unit,
+    onTransferNfcTag: (targetEmployeeId: Long, uidHex: String) -> Unit,
+    onAddManualLog: (empId: Long, eventType: EventType, dateIso: String, timeHm: String, note: String) -> Unit,
+    onApproveAutoClosedLog: (logId: Long) -> Unit,
+    onSaveHrOperationalToggles: (
+        multiShift: Boolean,
+        flexibleShift: Boolean,
+        fixedBreak: Boolean,
+        autoClose: Boolean,
+        autoCloseHours: Int,
+        customRestDay: Boolean,
+        assignmentEnd: Boolean,
+        ttsGreeting: Boolean,
+        announcementEnabled: Boolean,
+        announcementText: String
+    ) -> Unit,
+    onUpdateSchedule: (
+        mask: Int,
+        startMin: Int,
+        endMin: Int,
+        graceMin: Int,
+        breakEnabled: Boolean,
+        isFlexible: Boolean,
+        targetDailyMin: Int,
+        fixedBreakMin: Int,
+        autoCloseMin: Int
+    ) -> Unit,
+    onSaveCustomSchedule: (
+        id: Long,
+        name: String,
+        mask: Int,
+        startMin: Int,
+        endMin: Int,
+        graceMin: Int,
+        breakEnabled: Boolean,
+        isFlexible: Boolean,
+        targetDailyMin: Int,
+        fixedBreakMin: Int,
+        autoCloseMin: Int
+    ) -> Unit,
+    onDeleteCustomSchedule: (Long) -> Unit,
+    onAddLeaveEntry: (
+        employeeId: Long,
+        leaveType: LeaveType,
+        startDate: String,
+        endDate: String,
+        startMinutes: Int,
+        endMinutes: Int,
+        note: String
+    ) -> Unit,
+    onDeleteLeaveEntry: (Long) -> Unit,
+    onAddBulkHolidays: (raw: String, type: HolidayType, isHalfDay: Boolean, halfDayEndMinutes: Int) -> Unit,
+    onDeleteHoliday: (Long) -> Unit,
+    onSaveIntegrationConfig: (IntegrationConfig) -> Unit,
     onChangeRolePin: (UserRole, String) -> Unit,
     onToggleKioskFlag: (Boolean) -> Unit,
     onOpenMonthlyReport: () -> Unit,
@@ -159,1812 +242,1600 @@ fun RolePortalScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf(PortalTab.EMPLOYEES) }
-    var pinInput by remember { mutableStateOf("") }
+    var selectedPdfDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showLivePresenceDialog by remember { mutableStateOf(false) }
 
-    // Personel form state
-    var searchQuery by remember { mutableStateOf("") }
-    var editingEmployeeId by remember { mutableStateOf<Long?>(null) }
-    var empName by remember { mutableStateOf("") }
-    var empTc4 by remember { mutableStateOf("") }
-    var empPin by remember { mutableStateOf("") }
-    var empDept by remember { mutableStateOf("") }
-    var empPhotoPath by remember { mutableStateOf("") }
-    var empNfcTag by remember { mutableStateOf("") }
-    var empQrCode by remember { mutableStateOf("") }
-    var empIsActive by remember { mutableStateOf(true) }
+    // GİRİŞ EKRANI (OTURUM KAPALIYKEN)
+    if (activeRole == null) {
+        var loginRole by remember { mutableStateOf(UserRole.HR) }
+        var pinInput by remember { mutableStateOf("") }
+        var pukInput by remember { mutableStateOf("") }
 
-    LaunchedEffect(departments, editingEmployeeId) {
-        if (editingEmployeeId == null) {
-            if (departments.isEmpty()) {
-                empDept = ""
-            } else if (empDept.isBlank() || departments.none { it.equals(empDept, ignoreCase = true) }) {
-                empDept = departments.first()
-            }
-        }
-    }
-
-    // Manuel hareket state
-    val activeEmployees = remember(employees) { employees.filter { it.isActive } }
-    var manualEmpId by remember { mutableStateOf<Long?>(null) }
-    var manualEventType by remember { mutableStateOf(EventType.OUT) }
-    var manualDate by remember { mutableStateOf(LocalDate.now().toString()) }
-    var manualTime by remember { mutableStateOf("17:00") }
-    var manualNote by remember { mutableStateOf("") }
-
-    LaunchedEffect(activeEmployees) {
-        if (activeEmployees.size == 1) {
-            manualEmpId = activeEmployees.first().id
-        } else if (manualEmpId != null && activeEmployees.none { it.id == manualEmpId }) {
-            manualEmpId = null
-        }
-    }
-
-    // Mesai & Tatil state (Varsayılan 08:00 - 17:00 -> 480 - 1020 dk)
-    var workDaysMask by remember(defaultSchedule) { mutableIntStateOf(defaultSchedule?.workDaysMask ?: 31) }
-    var shiftStartText by remember(defaultSchedule) {
-        mutableStateOf(MonthlyReportCalculator.formatMinutesAsTime(defaultSchedule?.shiftStartMinutes ?: 480))
-    }
-    var shiftEndText by remember(defaultSchedule) {
-        mutableStateOf(MonthlyReportCalculator.formatMinutesAsTime(defaultSchedule?.shiftEndMinutes ?: 1020))
-    }
-    var graceText by remember(defaultSchedule) { mutableStateOf((defaultSchedule?.graceMinutes ?: 10).toString()) }
-    var breakTrackingEnabled by remember(defaultSchedule) { mutableStateOf(defaultSchedule?.breakTrackingEnabled ?: true) }
-    var holidayBulkText by remember { mutableStateOf("") }
-
-    // Ayarlar & Birim state
-    var institutionName by remember(initialConfig) { mutableStateOf(initialConfig.institutionName) }
-    var institutionLogoPath by remember(initialConfig) { mutableStateOf(initialConfig.institutionLogoPath) }
-    var adminEmail by remember(initialConfig) { mutableStateOf(initialConfig.adminReportEmail) }
-    var sheetsWebhook by remember(initialConfig) { mutableStateOf(initialConfig.sheetsWebhookUrl) }
-    var aiEndpoint by remember(initialConfig) { mutableStateOf(initialConfig.aiEndpointUrl) }
-    var aiApiKey by remember(initialConfig) { mutableStateOf(initialConfig.aiApiKey) }
-    var aiMode by remember(initialConfig) { mutableStateOf(initialConfig.aiMode) }
-    var newAdminPin by remember { mutableStateOf("") }
-    var newHrPin by remember { mutableStateOf("") }
-    var newDeptInput by remember { mutableStateOf("") }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) {
-            empPhotoPath = EmployeePhotoCapture.saveBitmapToInternalStorage(
-                context = context,
-                prefix = "emp_${empTc4.ifBlank { "0000" }}",
-                bitmap = bitmap
-            )
-            Toast.makeText(context, "Fotoğraf kaydedildi.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val empGalleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val saved = EmployeePhotoCapture.saveUriToInternalStorage(
-                context = context,
-                prefix = "emp_${empTc4.ifBlank { "0000" }}",
-                uri = uri
-            )
-            if (saved != null) {
-                empPhotoPath = saved
-                Toast.makeText(context, "Fotoğraf galeriden seçildi.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    val logoGalleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val saved = EmployeePhotoCapture.saveUriToInternalStorage(
-                context = context,
-                prefix = "institution_logo",
-                uri = uri,
-                folderName = "branding"
-            )
-            if (saved != null) {
-                institutionLogoPath = saved
-                Toast.makeText(context, "Kurum logosu seçildi. Kaydet butonuna basın.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    val backupImportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            onImportBackup(uri)
-        }
-    }
-
-    val csvImportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            onImportEmployeesCsv(uri)
-        }
-    }
-
-    LaunchedEffect(pendingNfcAssignUid) {
-        if (!pendingNfcAssignUid.isNullOrBlank() && selectedTab == PortalTab.EMPLOYEES) {
-            empNfcTag = pendingNfcAssignUid
-            onConsumePendingNfcUid()
-        }
-    }
-
-    val employeesById = remember(employees) { employees.associateBy { it.id } }
-    val filteredEmployees = remember(employees, searchQuery) {
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) employees
-        else employees.filter {
-            it.fullName.lowercase().contains(q) ||
-                it.department.lowercase().contains(q) ||
-                it.tcLast4.contains(q)
-        }
-    }
-    val logTimeFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AppColors.Background)
-    ) {
-        val isCompact = maxWidth < 840.dp
-
-        Column(modifier = Modifier.fillMaxSize()) {
-            // TOP HEADER BAR
-            Surface(color = AppColors.TopBar, modifier = Modifier.fillMaxWidth()) {
-                if (isCompact) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            BrandHeaderBlock(
-                                institutionName = initialConfig.institutionName,
-                                institutionLogoPath = initialConfig.institutionLogoPath,
-                                subtitle = "YÖNETİM PORTALI",
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = onBackToKiosk,
-                                    border = BorderStroke(1.dp, AppColors.Border),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                                ) {
-                                    Text("← KİOSK", color = AppColors.TextPrimary, fontSize = 11.sp)
-                                }
-                                if (activeRole != null) {
-                                    OutlinedButton(
-                                        onClick = onLogoutRole,
-                                        border = BorderStroke(1.dp, AppColors.Red.copy(alpha = 0.6f)),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                                    ) {
-                                        Text("ÇIKIŞ", color = AppColors.Red, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                        if (activeRole != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                StatusPill(text = "Toplam: ${employees.size}", color = AppColors.Blue)
-                                StatusPill(text = "Aktif: ${employees.count { it.isActive }}", color = AppColors.Green)
-                                StatusPill(
-                                    text = if (activeRole == UserRole.ADMIN) "YÖNETİCİ" else "İK",
-                                    color = AppColors.Cyan
-                                )
-                                OutlinedButton(
-                                    onClick = onSyncSheets,
-                                    border = BorderStroke(1.dp, AppColors.Teal),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text("Sheets Senkron", color = AppColors.Teal, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                } else {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(AppColors.Background)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.58f),
+                shape = RoundedCornerShape(16.dp),
+                color = AppColors.CardSurface,
+                border = BorderStroke(1.dp, AppColors.Border)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BrandHeaderBlock(
-                            institutionName = initialConfig.institutionName,
-                            institutionLogoPath = initialConfig.institutionLogoPath,
-                            subtitle = "İK & YÖNETİCİ YÖNETİM PORTALI"
+                        Text(
+                            text = "YETKİLİ YÖNETİM GİRİŞİ",
+                            color = AppColors.TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
                         )
-
-                        if (activeRole != null) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                StatusPill(text = "Toplam: ${employees.size}", color = AppColors.Blue)
-                                StatusPill(text = "Aktif: ${employees.count { it.isActive }}", color = AppColors.Green)
-                                StatusPill(
-                                    text = if (activeRole == UserRole.ADMIN) "YÖNETİCİ (TAM YETKİ)" else "İK YETKİLİSİ",
-                                    color = AppColors.Cyan
-                                )
-                            }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (activeRole != null) {
-                                OutlinedButton(
-                                    onClick = onSyncSheets,
-                                    border = BorderStroke(1.dp, AppColors.Teal),
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Teal)
-                                ) {
-                                    Text("Sheets Senkron", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onBackToKiosk,
-                                border = BorderStroke(1.dp, AppColors.Border),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = AppColors.InputSurface,
-                                    contentColor = AppColors.TextPrimary
-                                )
-                            ) {
-                                Text("← GİRİŞ-ÇIKIŞ EKRANI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            if (activeRole != null) {
-                                OutlinedButton(
-                                    onClick = onLogoutRole,
-                                    border = BorderStroke(1.dp, AppColors.Red.copy(alpha = 0.6f)),
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Red)
-                                ) {
-                                    Text("ÇIKIŞ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
+                        TextButton(onClick = onBackToKiosk) {
+                            Text("← Kiosk Ekranı", color = AppColors.Cyan)
                         }
                     }
-                }
-            }
-            HorizontalDivider(color = AppColors.Border, thickness = 1.dp)
 
-            if (activeRole == null) {
-                // LOGIN SCREEN
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Card(
-                        modifier = Modifier.width(440.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                        border = BorderStroke(1.dp, AppColors.Border)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        FilterChip(
+                            selected = loginRole == UserRole.HR,
+                            onClick = { loginRole = UserRole.HR },
+                            label = { Text("İK Yetkilisi (Varsayılan: 1111)") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = loginRole == UserRole.ADMIN,
+                            onClick = { loginRole = UserRole.ADMIN },
+                            label = { Text("Yönetici (Varsayılan: 9999)") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { pinInput = it.filter { c -> c.isDigit() }.take(8) },
+                        label = { Text("Yetkili PIN Kodu") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        colors = appFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        onClick = {
+                            onLoginRole(loginRole, pinInput)
+                            pinInput = ""
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text("PORTALA GİRİŞ YAP", fontWeight = FontWeight.Bold)
+                    }
+
+                    // 5 hatalı yönetici denemesinden sonra Acil Durum PUK Kurtarma alanı açılır
+                    if (loginRole == UserRole.ADMIN && adminFailedAttempts >= 5) {
                         Column(
-                            modifier = Modifier.padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(AppColors.Red.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                .border(1.dp, AppColors.Red, RoundedCornerShape(10.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = AppColors.Cyan
-                            )
                             Text(
-                                text = "YETKİLİ OTURUM GİRİŞİ",
-                                color = AppColors.TextPrimary,
+                                text = "Acil Durum PIN Sıfırlama (PUK Kodu)",
+                                color = AppColors.Red,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Varsayılan İK PIN: 1111  •  Varsayılan Yönetici PIN: 9999",
-                                color = AppColors.TextSecondary,
-                                fontSize = 12.sp
+                                fontSize = 13.sp
                             )
                             OutlinedTextField(
-                                value = pinInput,
-                                onValueChange = { pinInput = it.filter { ch -> ch.isDigit() }.take(8) },
-                                label = { Text("Yetkili PIN Kodu") },
-                                visualTransformation = PasswordVisualTransformation(),
+                                value = pukInput,
+                                onValueChange = { pukInput = it.filter { c -> c.isDigit() }.take(8) },
+                                label = { Text("8 Haneli Kurtarma (PUK) Kodu") },
                                 singleLine = true,
                                 colors = appFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        onLoginRole(UserRole.HR, pinInput)
-                                        pinInput = ""
-                                    },
-                                    enabled = pinInput.isNotEmpty(),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Blue)
-                                ) {
-                                    Text("İK Girişi", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                                Button(
-                                    onClick = {
-                                        onLoginRole(UserRole.ADMIN, pinInput)
-                                        pinInput = ""
-                                    },
-                                    enabled = pinInput.isNotEmpty(),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan)
-                                ) {
-                                    Text(
-                                        "Yönetici Girişi",
-                                        color = if (AppColors.isLight) Color.White else Color(0xFF042F2E),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                val visibleTabs = if (activeRole == UserRole.ADMIN) {
-                    PortalTab.entries
-                } else {
-                    listOf(PortalTab.EMPLOYEES, PortalTab.LOGS, PortalTab.SCHEDULE_HOLIDAY)
-                }
-
-                if (isCompact) {
-                    // COMPACT HORIZONTAL TAB STRIP
-                    Surface(color = AppColors.TopBar, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            visibleTabs.forEach { tab ->
-                                FilterChip(
-                                    selected = selectedTab == tab,
-                                    onClick = { selectedTab = tab },
-                                    label = { Text(tab.title, fontSize = 12.sp) }
-                                )
-                            }
                             Button(
-                                onClick = onOpenMonthlyReport,
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green)
+                                onClick = {
+                                    onRecoverAdminWithPuk(pukInput)
+                                    pukInput = ""
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Red),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Raporlar", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                            if (activeRole == UserRole.ADMIN) {
-                                Button(
-                                    onClick = onOpenManagerAi,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Purple)
-                                ) {
-                                    Text("AI Asistan", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
+                                Text("PUK İLE YÖNETİCİ PIN KODUNU SIFIRLA")
                             }
                         }
                     }
-                    HorizontalDivider(color = AppColors.Border)
-                }
 
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (!isCompact) {
-                        // LEFT SIDEBAR (TABLET)
-                        Surface(
-                            color = AppColors.TopBar,
-                            modifier = Modifier
-                                .width(215.dp)
-                                .fillMaxHeight()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                visibleTabs.forEach { tab ->
-                                    val isSelected = selectedTab == tab
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { selectedTab = tab },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) AppColors.Cyan.copy(alpha = 0.18f) else Color.Transparent,
-                                        border = if (isSelected) BorderStroke(1.dp, AppColors.Cyan.copy(alpha = 0.6f)) else null
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = tab.icon,
-                                                contentDescription = null,
-                                                tint = if (isSelected) AppColors.Cyan else AppColors.TextSecondary
-                                            )
-                                            Text(
-                                                text = tab.title,
-                                                color = if (isSelected) AppColors.TextPrimary else AppColors.TextSecondary,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 13.sp
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = AppColors.Border)
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                Button(
-                                    onClick = onOpenMonthlyReport,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green)
-                                ) {
-                                    Text("Aylık Raporlar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                }
-
-                                if (activeRole == UserRole.ADMIN) {
-                                    Button(
-                                        onClick = onOpenManagerAi,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Purple)
-                                    ) {
-                                        Text("Yönetici AI Asistanı", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    }
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(AppColors.Border)
-                        )
-                    }
-
-                    // MAIN WORKSPACE
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(if (isCompact) 12.dp else 16.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        when (selectedTab) {
-                            PortalTab.EMPLOYEES -> {
-                                val empContent: @Composable (Modifier, Modifier) -> Unit = { leftMod, rightMod ->
-                                    // EMPLOYEE LIST COLUMN
-                                    Column(
-                                        modifier = leftMod,
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "PERSONEL (${filteredEmployees.size})",
-                                                color = AppColors.TextPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp
-                                            )
-                                            Button(
-                                                onClick = {
-                                                    editingEmployeeId = null
-                                                    empName = ""
-                                                    empTc4 = ""
-                                                    empPin = ""
-                                                    empDept = departments.firstOrNull().orEmpty()
-                                                    empPhotoPath = ""
-                                                    empNfcTag = ""
-                                                    empQrCode = ""
-                                                    empIsActive = true
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Add,
-                                                    contentDescription = null,
-                                                    tint = if (AppColors.isLight) Color.White else Color(0xFF042F2E)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    "YENİ",
-                                                    color = if (AppColors.isLight) Color.White else Color(0xFF042F2E),
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-                                            OutlinedButton(
-                                                onClick = onDownloadCsvTemplate,
-                                                shape = RoundedCornerShape(8.dp),
-                                                border = BorderStroke(1.dp, AppColors.Border),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                                            ) {
-                                                Text("CSV Şablon", color = AppColors.TextPrimary, fontSize = 11.sp)
-                                            }
-                                            OutlinedButton(
-                                                onClick = { csvImportLauncher.launch("*/*") },
-                                                shape = RoundedCornerShape(8.dp),
-                                                border = BorderStroke(1.dp, AppColors.Purple),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                                            ) {
-                                                Text("Toplu CSV", color = AppColors.Purple, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-
-                                        OutlinedTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AppColors.TextSecondary) },
-                                            label = { Text("Personel Ara (Ad, Birim, T.C. son 4...)") },
-                                            singleLine = true,
-                                            colors = appFieldColors(),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-
-                                        val listItemsContent: @Composable (EmployeeEntity) -> Unit = { emp ->
-                                            val isBeingEdited = editingEmployeeId == emp.id
-                                            Card(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(12.dp),
-                                                colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (isBeingEdited) AppColors.Cyan else AppColors.Border
-                                                )
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                ) {
-                                                    EmployeeAvatar(
-                                                        fullName = emp.fullName,
-                                                        photoPath = emp.photoPath,
-                                                        size = 42.dp
-                                                    )
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = emp.fullName,
-                                                            color = AppColors.TextPrimary,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 14.sp,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = "T.C. Son 4: ${emp.tcLast4} • ${emp.department}",
-                                                            color = AppColors.TextSecondary,
-                                                            fontSize = 12.sp
-                                                        )
-                                                        Text(
-                                                            text = "NFC: ${emp.nfcTagId ?: "Tanımsız"} • QR: ${emp.qrCode ?: "Tanımsız"}",
-                                                            color = AppColors.TextMuted,
-                                                            fontSize = 11.sp
-                                                        )
-                                                    }
-                                                    StatusPill(
-                                                        text = if (emp.isActive) "AKTİF" else "PASİF",
-                                                        color = if (emp.isActive) AppColors.Green else AppColors.TextMuted
-                                                    )
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            editingEmployeeId = emp.id
-                                                            empName = emp.fullName
-                                                            empTc4 = emp.tcLast4
-                                                            empPin = ""
-                                                            empDept = emp.department
-                                                            empPhotoPath = emp.photoPath.orEmpty()
-                                                            empNfcTag = emp.nfcTagId.orEmpty()
-                                                            empQrCode = emp.qrCode.orEmpty()
-                                                            empIsActive = emp.isActive
-                                                        },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        border = BorderStroke(1.dp, AppColors.Cyan.copy(alpha = 0.6f)),
-                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                                                    ) {
-                                                        Icon(Icons.Default.Edit, contentDescription = null, tint = AppColors.Cyan)
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text("Düzenle", color = AppColors.TextPrimary, fontSize = 11.sp)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        if (isCompact) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                filteredEmployees.forEach { listItemsContent(it) }
-                                            }
-                                        } else {
-                                            LazyColumn(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                items(filteredEmployees, key = { "emp_${it.id}" }) { emp ->
-                                                    listItemsContent(emp)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // EMPLOYEE EDIT / CREATE FORM COLUMN
-                                    Card(
-                                        modifier = rightMod,
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                        border = BorderStroke(1.dp, AppColors.Border)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .let { if (isCompact) it else it.verticalScroll(rememberScrollState()) }
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Text(
-                                                text = if (editingEmployeeId == null) "YENİ PERSONEL KAYDI" else "PERSONEL BİLGİLERİNİ DÜZENLE (ID: $editingEmployeeId)",
-                                                color = AppColors.TextPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp
-                                            )
-
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                            ) {
-                                                EmployeeAvatar(
-                                                    fullName = empName.ifBlank { "Yeni" },
-                                                    photoPath = empPhotoPath.ifBlank { null },
-                                                    size = 54.dp
-                                                )
-                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text("Profil Fotoğrafı", color = AppColors.TextSecondary, fontSize = 12.sp)
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        OutlinedButton(
-                                                            onClick = {
-                                                                runCatching { cameraLauncher.launch(null) }.onFailure {
-                                                                    Toast.makeText(context, "Bu cihazda kamera uygulaması bulunamadı.", Toast.LENGTH_SHORT).show()
-                                                                }
-                                                            },
-                                                            shape = RoundedCornerShape(8.dp),
-                                                            border = BorderStroke(1.dp, AppColors.Border)
-                                                        ) {
-                                                            Text("Kamera ile Çek", color = AppColors.TextPrimary, fontSize = 11.sp)
-                                                        }
-                                                        OutlinedButton(
-                                                            onClick = { empGalleryLauncher.launch("image/*") },
-                                                            shape = RoundedCornerShape(8.dp),
-                                                            border = BorderStroke(1.dp, AppColors.Border)
-                                                        ) {
-                                                            Text("Galeriden Seç", color = AppColors.TextPrimary, fontSize = 11.sp)
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            OutlinedTextField(
-                                                value = empName,
-                                                onValueChange = { empName = it },
-                                                label = { Text("Adı Soyadı") },
-                                                singleLine = true,
-                                                colors = appFieldColors(),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                OutlinedTextField(
-                                                    value = empTc4,
-                                                    onValueChange = { empTc4 = it.filter { ch -> ch.isDigit() }.take(4) },
-                                                    label = { Text("T.C. Kimlik Son 4") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                OutlinedTextField(
-                                                    value = empPin,
-                                                    onValueChange = { empPin = it.filter { ch -> ch.isDigit() }.take(8) },
-                                                    label = { Text(if (editingEmployeeId == null) "PIN Kodu" else "Yeni PIN (Ops.)") },
-                                                    visualTransformation = PasswordVisualTransformation(),
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-
-                                            // MERKEZİ BİRİM SEÇİMİ VEYA TEK SATIR KOMPAKT UYARI
-                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Birim / Departman", color = AppColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                                                if (departments.isEmpty()) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(AppColors.Amber.copy(alpha = 0.14f))
-                                                            .border(1.dp, AppColors.Amber.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            text = "⚠ Tanımlı birim yok — Sistem Ayarları'ndan ekleyin",
-                                                            color = AppColors.Amber,
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f)
-                                                        )
-                                                        if (activeRole == UserRole.ADMIN) {
-                                                            Spacer(modifier = Modifier.width(6.dp))
-                                                            OutlinedButton(
-                                                                onClick = { selectedTab = PortalTab.SETTINGS },
-                                                                border = BorderStroke(1.dp, AppColors.Amber),
-                                                                shape = RoundedCornerShape(6.dp),
-                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                                modifier = Modifier.height(28.dp)
-                                                            ) {
-                                                                Text("+ Ekle", color = AppColors.Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                            }
-                                                        }
-                                                    }
-                                                } else {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .horizontalScroll(rememberScrollState()),
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        departments.forEach { dept ->
-                                                            FilterChip(
-                                                                selected = empDept.equals(dept, ignoreCase = true),
-                                                                onClick = { empDept = dept },
-                                                                label = { Text(dept, fontSize = 12.sp) }
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                OutlinedTextField(
-                                                    value = empNfcTag,
-                                                    onValueChange = { empNfcTag = it },
-                                                    label = { Text("NFC Kart UID") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        Toast.makeText(context, "NFC kartı tabletin arkasına yaklaştırın; UID otomatik dolacaktır.", Toast.LENGTH_SHORT).show()
-                                                    },
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    border = BorderStroke(1.dp, AppColors.Cyan)
-                                                ) {
-                                                    Text("Kart Okut", color = AppColors.Cyan, fontSize = 11.sp)
-                                                }
-                                            }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                OutlinedTextField(
-                                                    value = empQrCode,
-                                                    onValueChange = { empQrCode = it },
-                                                    label = { Text("QR / Barkod Kodu") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val prefix = initialConfig.institutionName.trim().take(4).uppercase().ifEmpty { "PER" }
-                                                        val suffix = empTc4.ifBlank { (1000..9999).random().toString() }
-                                                        empQrCode = "$prefix-$suffix-${(10..99).random()}"
-                                                    },
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    border = BorderStroke(1.dp, AppColors.Purple)
-                                                ) {
-                                                    Text("Barkod Üret", color = AppColors.Purple, fontSize = 11.sp)
-                                                }
-                                            }
-
-                                            if (editingEmployeeId != null) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = "Personel Durumu: ${if (empIsActive) "AKTİF" else "PASİF"}",
-                                                        color = if (empIsActive) AppColors.Green else AppColors.TextMuted,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                    Switch(checked = empIsActive, onCheckedChange = { empIsActive = it })
-                                                }
-                                            }
-
-                                            val canSaveEmployee = departments.isNotEmpty() || editingEmployeeId != null
-
-                                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clickable(enabled = !canSaveEmployee) {
-                                                            Toast.makeText(
-                                                                context,
-                                                                "Tanımlı birim bulunmuyor. Personel kaydı yapabilmek için lütfen Yönetici > Sistem Ayarları bölümünden birim ekleyin.",
-                                                                Toast.LENGTH_LONG
-                                                            ).show()
-                                                        }
-                                                ) {
-                                                    Button(
-                                                        onClick = {
-                                                            val editId = editingEmployeeId
-                                                            val resolvedDept = empDept.ifBlank { departments.firstOrNull().orEmpty() }
-                                                            if (editId == null) {
-                                                                onAddEmployee(
-                                                                    empTc4, empPin, empName, resolvedDept,
-                                                                    empPhotoPath.ifBlank { null },
-                                                                    empNfcTag.ifBlank { null },
-                                                                    empQrCode.ifBlank { null }
-                                                                )
-                                                            } else {
-                                                                onUpdateEmployee(
-                                                                    editId, empName, empTc4, resolvedDept,
-                                                                    empPin.ifBlank { null },
-                                                                    empPhotoPath.ifBlank { null },
-                                                                    empNfcTag.ifBlank { null },
-                                                                    empQrCode.ifBlank { null },
-                                                                    empIsActive
-                                                                )
-                                                            }
-                                                            editingEmployeeId = null
-                                                            empName = ""
-                                                            empTc4 = ""
-                                                            empPin = ""
-                                                            empDept = departments.firstOrNull().orEmpty()
-                                                            empPhotoPath = ""
-                                                            empNfcTag = ""
-                                                            empQrCode = ""
-                                                            empIsActive = true
-                                                        },
-                                                        enabled = canSaveEmployee,
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green),
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Text(
-                                                            text = if (editingEmployeeId == null) "PERSONELİ KAYDET" else "DEĞİŞİKLİKLERİ KAYDET",
-                                                            color = Color.White,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 12.sp
-                                                        )
-                                                    }
-                                                }
-                                                if (editingEmployeeId != null) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            editingEmployeeId = null
-                                                            empName = ""
-                                                            empTc4 = ""
-                                                            empPin = ""
-                                                            empDept = departments.firstOrNull().orEmpty()
-                                                            empPhotoPath = ""
-                                                            empNfcTag = ""
-                                                            empQrCode = ""
-                                                            empIsActive = true
-                                                        },
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        border = BorderStroke(1.dp, AppColors.Border)
-                                                    ) {
-                                                        Text("İPTAL", color = AppColors.TextPrimary, fontSize = 12.sp)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (isCompact) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        empContent(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        empContent(
-                                            Modifier.weight(0.54f).fillMaxHeight(),
-                                            Modifier.weight(0.46f).fillMaxHeight()
-                                        )
-                                    }
-                                }
-                            }
-
-                            PortalTab.LOGS -> {
-                                val logsContent: @Composable (Modifier, Modifier) -> Unit = { leftMod, rightMod ->
-                                    if (isCompact) {
-                                        Column(modifier = leftMod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(
-                                                text = "SON GİRİŞ-ÇIKIŞ HAREKETLERİ (${recentLogs.size})",
-                                                color = AppColors.TextPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp
-                                            )
-                                            recentLogs.take(25).forEach { log ->
-                                                ManualLogRowCard(log, employeesById[log.employeeId]?.fullName ?: "ID:${log.employeeId}", logTimeFormatter)
-                                            }
-                                        }
-                                    } else {
-                                        LazyColumn(
-                                            modifier = leftMod,
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            item {
-                                                Text(
-                                                    text = "SON GİRİŞ-ÇIKIŞ HAREKETLERİ (${recentLogs.size})",
-                                                    color = AppColors.TextPrimary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp
-                                                )
-                                            }
-                                            items(recentLogs, key = { "log_${it.id}" }) { log ->
-                                                ManualLogRowCard(log, employeesById[log.employeeId]?.fullName ?: "ID:${log.employeeId}", logTimeFormatter)
-                                            }
-                                        }
-                                    }
-
-                                    Card(
-                                        modifier = rightMod,
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                        border = BorderStroke(1.dp, AppColors.Border)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .let { if (isCompact) it else it.verticalScroll(rememberScrollState()) }
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Text(
-                                                text = "MANUEL HAREKET / EKSİK ÇIKIŞ DÜZELTME",
-                                                color = AppColors.TextPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp
-                                            )
-                                            Text(
-                                                text = "Personel Seçin",
-                                                color = AppColors.TextSecondary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            if (activeEmployees.isEmpty()) {
-                                                Text(
-                                                    text = "Aktif personel kaydı bulunmuyor.",
-                                                    color = AppColors.TextMuted,
-                                                    fontSize = 12.sp
-                                                )
-                                            } else {
-                                                Row(
-                                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    activeEmployees.forEach { emp ->
-                                                        FilterChip(
-                                                            selected = manualEmpId == emp.id,
-                                                            onClick = { manualEmpId = emp.id },
-                                                            label = { Text("${emp.fullName} (${emp.tcLast4})") }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                FilterChip(
-                                                    selected = manualEventType == EventType.IN,
-                                                    onClick = { manualEventType = EventType.IN },
-                                                    label = { Text("Giriş") }
-                                                )
-                                                FilterChip(
-                                                    selected = manualEventType == EventType.OUT,
-                                                    onClick = { manualEventType = EventType.OUT },
-                                                    label = { Text("Çıkış") }
-                                                )
-                                            }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.Bottom
-                                            ) {
-                                                OutlinedTextField(
-                                                    value = manualDate,
-                                                    onValueChange = { manualDate = it },
-                                                    label = { Text("Tarih (YYYY-MM-DD)") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                SmartTimeInputField(
-                                                    label = "Saat (SS:DD)",
-                                                    value = manualTime,
-                                                    onValueChange = { manualTime = it },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                            OutlinedTextField(
-                                                value = manualNote,
-                                                onValueChange = { manualNote = it },
-                                                label = { Text("Açıklama / Gerekçe") },
-                                                singleLine = true,
-                                                colors = appFieldColors(),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            Button(
-                                                onClick = {
-                                                    val targetId = manualEmpId
-                                                    if (targetId != null) {
-                                                        onAddManualLog(targetId, manualEventType, manualDate, manualTime, manualNote)
-                                                        manualNote = ""
-                                                    }
-                                                },
-                                                enabled = manualEmpId != null,
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Amber),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("MANUEL KAYIT EKLE", color = Color(0xFF1F1300), fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (isCompact) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        logsContent(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        logsContent(
-                                            Modifier.weight(0.56f).fillMaxHeight(),
-                                            Modifier.weight(0.44f).fillMaxHeight()
-                                        )
-                                    }
-                                }
-                            }
-
-                            PortalTab.SCHEDULE_HOLIDAY -> {
-                                val scheduleContent: @Composable (Modifier, Modifier) -> Unit = { leftMod, rightMod ->
-                                    Card(
-                                        modifier = leftMod,
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                        border = BorderStroke(1.dp, AppColors.Border)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .let { if (isCompact) it else it.verticalScroll(rememberScrollState()) }
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Text("ÇALIŞMA GÜNLERİ & MESAİ SAATLERİ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-
-                                            // 7 GÜN TEK SATIRDA EŞİT GENİŞLİKTE
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                weekDays.forEach { day ->
-                                                    val selected = (workDaysMask and day.bit) != 0
-                                                    Surface(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .clickable {
-                                                                workDaysMask = if (selected) workDaysMask and day.bit.inv() else workDaysMask or day.bit
-                                                            },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color = if (selected) AppColors.Cyan else AppColors.InputSurface,
-                                                        border = BorderStroke(1.dp, if (selected) AppColors.Cyan else AppColors.Border)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier.padding(vertical = 8.dp),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Text(
-                                                                text = day.label,
-                                                                color = if (selected) (if (AppColors.isLight) Color.White else Color(0xFF042F2E)) else AppColors.TextPrimary,
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 11.sp,
-                                                                maxLines = 1,
-                                                                softWrap = false
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.Bottom
-                                            ) {
-                                                SmartTimeInputField(
-                                                    label = "Başlangıç (SS:DD)",
-                                                    value = shiftStartText,
-                                                    onValueChange = { shiftStartText = it },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                SmartTimeInputField(
-                                                    label = "Bitiş (SS:DD)",
-                                                    value = shiftEndText,
-                                                    onValueChange = { shiftEndText = it },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                OutlinedTextField(
-                                                    value = graceText,
-                                                    onValueChange = { graceText = it.filter { ch -> ch.isDigit() } },
-                                                    label = { Text("Tolerans (dk)") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Mola Takibi (Kiosk Mola Butonları)", color = AppColors.TextPrimary, fontSize = 13.sp)
-                                                Switch(checked = breakTrackingEnabled, onCheckedChange = { breakTrackingEnabled = it })
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    onUpdateSchedule(
-                                                        workDaysMask,
-                                                        parseClockToMinutes(shiftStartText, 480),
-                                                        parseClockToMinutes(shiftEndText, 1020),
-                                                        graceText.toIntOrNull() ?: 10,
-                                                        breakTrackingEnabled
-                                                    )
-                                                },
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("MESAİ DÜZENİNİ KAYDET", color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-
-                                    Card(
-                                        modifier = rightMod,
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                        border = BorderStroke(1.dp, AppColors.Border)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Text("RESMİ VE İDARİ TATİL LİSTESİ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            if (activeRole == UserRole.ADMIN) {
-                                                OutlinedTextField(
-                                                    value = holidayBulkText,
-                                                    onValueChange = { holidayBulkText = it },
-                                                    label = { Text("Toplu Ekle (YYYY-MM-DD | Açıklama)") },
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                Button(
-                                                    onClick = {
-                                                        onAddBulkHolidays(holidayBulkText, HolidayType.OFFICIAL)
-                                                        holidayBulkText = ""
-                                                    },
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan)
-                                                ) {
-                                                    Text(
-                                                        "TATİLLERİ KAYDET",
-                                                        color = if (AppColors.isLight) Color.White else Color(0xFF042F2E),
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 12.sp
-                                                    )
-                                                }
-                                            }
-                                            if (isCompact) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    holidays.forEach { hol ->
-                                                        HolidayRowItem(hol, activeRole == UserRole.ADMIN) { onDeleteHoliday(hol.id) }
-                                                    }
-                                                }
-                                            } else {
-                                                LazyColumn(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    items(holidays, key = { "hol_${it.id}" }) { hol ->
-                                                        HolidayRowItem(hol, activeRole == UserRole.ADMIN) { onDeleteHoliday(hol.id) }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (isCompact) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        scheduleContent(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        scheduleContent(
-                                            Modifier.weight(0.50f).fillMaxHeight(),
-                                            Modifier.weight(0.50f).fillMaxHeight()
-                                        )
-                                    }
-                                }
-                            }
-
-                            PortalTab.SETTINGS -> {
-                                if (activeRole == UserRole.ADMIN) {
-                                    val settingsContent: @Composable (Modifier, Modifier) -> Unit = { leftMod, rightMod ->
-                                        Card(
-                                            modifier = leftMod,
-                                            shape = RoundedCornerShape(16.dp),
-                                            colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                            border = BorderStroke(1.dp, AppColors.Border)
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .let { if (isCompact) it else it.verticalScroll(rememberScrollState()) }
-                                                    .padding(16.dp),
-                                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Text("KURUM MARKALAMA, TEMA & BİRİMLER", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                                OutlinedTextField(
-                                                    value = institutionName,
-                                                    onValueChange = { institutionName = it },
-                                                    label = { Text("Kurum / İşletme Adı") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    OutlinedTextField(
-                                                        value = institutionLogoPath,
-                                                        onValueChange = { institutionLogoPath = it },
-                                                        label = { Text("Kurum Logosu Dosya Yolu") },
-                                                        singleLine = true,
-                                                        colors = appFieldColors(),
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    OutlinedButton(
-                                                        onClick = { logoGalleryLauncher.launch("image/*") },
-                                                        border = BorderStroke(1.dp, AppColors.Cyan)
-                                                    ) {
-                                                        Text("Logo Seç", color = AppColors.Cyan)
-                                                    }
-                                                }
-
-                                                // TEMA SEÇİMİ (KOYU / AYDINLIK)
-                                                Text("Arayüz Teması", color = AppColors.TextSecondary, fontSize = 12.sp)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    FilterChip(
-                                                        selected = !isLightTheme,
-                                                        onClick = { onSetLightTheme(false) },
-                                                        label = { Text("Kurumsal Koyu Tema") }
-                                                    )
-                                                    FilterChip(
-                                                        selected = isLightTheme,
-                                                        onClick = { onSetLightTheme(true) },
-                                                        label = { Text("Aydınlık Tema") }
-                                                    )
-                                                }
-
-                                                Text("Tablet Kullanım Modu", color = AppColors.TextSecondary, fontSize = 12.sp)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    FilterChip(
-                                                        selected = tabletUsageMode == TabletUsageMode.KIOSK,
-                                                        onClick = { onToggleKioskFlag(true) },
-                                                        label = { Text("Kiosk Modu (Ekran Açık)") }
-                                                    )
-                                                    FilterChip(
-                                                        selected = tabletUsageMode == TabletUsageMode.HANDHELD,
-                                                        onClick = { onToggleKioskFlag(false) },
-                                                        label = { Text("Elde Taşıma") }
-                                                    )
-                                                }
-
-                                                HorizontalDivider(color = AppColors.Border)
-                                                // MERKEZİ BİRİM / DEPARTMAN YÖNETİMİ
-                                                Text("Birim / Departman Yönetimi (${departments.size})", color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    OutlinedTextField(
-                                                        value = newDeptInput,
-                                                        onValueChange = { newDeptInput = it },
-                                                        label = { Text("Yeni Birim Adı (ör. İdare, Temizlik)") },
-                                                        singleLine = true,
-                                                        colors = appFieldColors(),
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    Button(
-                                                        onClick = {
-                                                            onAddDepartment(newDeptInput)
-                                                            newDeptInput = ""
-                                                        },
-                                                        enabled = newDeptInput.isNotBlank(),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan)
-                                                    ) {
-                                                        Text(
-                                                            "Ekle",
-                                                            color = if (AppColors.isLight) Color.White else Color(0xFF042F2E),
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                }
-                                                if (departments.isEmpty()) {
-                                                    Text(
-                                                        text = "Henüz tanımlı birim yok. Personel kaydı için en az bir birim ekleyin.",
-                                                        color = AppColors.Amber,
-                                                        fontSize = 11.sp
-                                                    )
-                                                } else {
-                                                    FlowRow(
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        departments.forEach { dept ->
-                                                            Surface(
-                                                                shape = RoundedCornerShape(16.dp),
-                                                                color = AppColors.InputSurface,
-                                                                border = BorderStroke(1.dp, AppColors.Border)
-                                                            ) {
-                                                                Row(
-                                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                                ) {
-                                                                    Text(dept, color = AppColors.TextPrimary, fontSize = 12.sp)
-                                                                    Icon(
-                                                                        imageVector = Icons.Default.Close,
-                                                                        contentDescription = "Sil",
-                                                                        tint = AppColors.Red,
-                                                                        modifier = Modifier
-                                                                            .height(14.dp)
-                                                                            .clickable { onRemoveDepartment(dept) }
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-
-                                                HorizontalDivider(color = AppColors.Border)
-                                                OutlinedTextField(
-                                                    value = adminEmail,
-                                                    onValueChange = { adminEmail = it },
-                                                    label = { Text("Rapor E-Posta Adresi (+1 Saat)") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                OutlinedTextField(
-                                                    value = sheetsWebhook,
-                                                    onValueChange = { sheetsWebhook = it },
-                                                    label = { Text("Google Sheets Apps Script Web App URL") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    OutlinedButton(
-                                                        onClick = onExportBackup,
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        border = BorderStroke(1.dp, AppColors.Cyan),
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        Text("YEDEK AL (JSON)", color = AppColors.Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                                    }
-                                                    OutlinedButton(
-                                                        onClick = { backupImportLauncher.launch("*/*") },
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        border = BorderStroke(1.dp, AppColors.Purple),
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        Text("YEDEKTEN YÜKLE", color = AppColors.Purple, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                                    }
-                                                }
-
-                                                Button(
-                                                    onClick = {
-                                                        onSaveIntegrationConfig(
-                                                            AdminIntegrationConfig(
-                                                                institutionName = institutionName,
-                                                                institutionLogoPath = institutionLogoPath,
-                                                                adminReportEmail = adminEmail,
-                                                                sheetsWebhookUrl = sheetsWebhook,
-                                                                aiMode = aiMode,
-                                                                aiEndpointUrl = aiEndpoint,
-                                                                aiApiKey = aiApiKey
-                                                            )
-                                                        )
-                                                    },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Text("TÜM AYARLARI KAYDET", color = Color.White, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
-                                        }
-
-                                        Card(
-                                            modifier = rightMod,
-                                            shape = RoundedCornerShape(16.dp),
-                                            colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                            border = BorderStroke(1.dp, AppColors.Border)
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .let { if (isCompact) it else it.verticalScroll(rememberScrollState()) }
-                                                    .padding(16.dp),
-                                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Text("AI ENTEGRASYONU & YETKİLİ PIN GÜVENLİĞİ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    FilterChip(
-                                                        selected = aiMode == AiAssistantMode.LOCAL_RULE_ENGINE,
-                                                        onClick = { aiMode = AiAssistantMode.LOCAL_RULE_ENGINE },
-                                                        label = { Text("Yerel AI") }
-                                                    )
-                                                    FilterChip(
-                                                        selected = aiMode == AiAssistantMode.EXTERNAL_LLM,
-                                                        onClick = { aiMode = AiAssistantMode.EXTERNAL_LLM },
-                                                        label = { Text("Harici AI") }
-                                                    )
-                                                }
-                                                OutlinedTextField(
-                                                    value = aiEndpoint,
-                                                    onValueChange = { aiEndpoint = it },
-                                                    label = { Text("Harici AI Endpoint URL (Opsiyonel)") },
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                OutlinedTextField(
-                                                    value = aiApiKey,
-                                                    onValueChange = { aiApiKey = it },
-                                                    label = { Text("Harici AI API Anahtarı (Opsiyonel)") },
-                                                    visualTransformation = PasswordVisualTransformation(),
-                                                    singleLine = true,
-                                                    colors = appFieldColors(),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                HorizontalDivider(color = AppColors.Border)
-                                                Text("Yetkili PIN Kodlarını Güncelle", color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                    OutlinedTextField(
-                                                        value = newAdminPin,
-                                                        onValueChange = { newAdminPin = it.filter { ch -> ch.isDigit() }.take(8) },
-                                                        label = { Text("Yeni Yönetici PIN") },
-                                                        visualTransformation = PasswordVisualTransformation(),
-                                                        singleLine = true,
-                                                        colors = appFieldColors(),
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    Button(
-                                                        onClick = {
-                                                            onChangeRolePin(UserRole.ADMIN, newAdminPin)
-                                                            newAdminPin = ""
-                                                        },
-                                                        enabled = newAdminPin.length >= 4,
-                                                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan)
-                                                    ) {
-                                                        Text(
-                                                            "Güncelle",
-                                                            color = if (AppColors.isLight) Color.White else Color(0xFF042F2E),
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                }
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                    OutlinedTextField(
-                                                        value = newHrPin,
-                                                        onValueChange = { newHrPin = it.filter { ch -> ch.isDigit() }.take(8) },
-                                                        label = { Text("Yeni İK PIN") },
-                                                        visualTransformation = PasswordVisualTransformation(),
-                                                        singleLine = true,
-                                                        colors = appFieldColors(),
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    Button(
-                                                        onClick = {
-                                                            onChangeRolePin(UserRole.HR, newHrPin)
-                                                            newHrPin = ""
-                                                        },
-                                                        enabled = newHrPin.length >= 4,
-                                                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan)
-                                                    ) {
-                                                        Text(
-                                                            "Güncelle",
-                                                            color = if (AppColors.isLight) Color.White else Color(0xFF042F2E),
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                }
-
-                                                HorizontalDivider(color = AppColors.Border)
-                                                // UYGULAMA HAKKINDA MENÜSÜ / KARTI
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = AppColors.InputSurface,
-                                                    border = BorderStroke(1.dp, AppColors.Border),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier.padding(12.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = "UYGULAMA HAKKINDA",
-                                                            color = AppColors.Cyan,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 12.sp
-                                                        )
-                                                        Text(
-                                                            text = "Uygulama Adı: Personel Takip Sistemi (PDKS)",
-                                                            color = AppColors.TextPrimary,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        Text(
-                                                            text = "Sürüm: v${BuildConfig.VERSION_NAME} (Derleme Kodu: ${BuildConfig.VERSION_CODE})",
-                                                            color = AppColors.TextSecondary,
-                                                            fontSize = 12.sp
-                                                        )
-                                                        Text(
-                                                            text = "Paket: ${BuildConfig.APPLICATION_ID} • Çevrimdışı Room DB",
-                                                            color = AppColors.TextMuted,
-                                                            fontSize = 11.sp
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (isCompact) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState()),
-                                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                                        ) {
-                                            settingsContent(Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
-                                        }
-                                    } else {
-                                        Row(
-                                            modifier = Modifier.fillMaxSize(),
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                        ) {
-                                            settingsContent(
-                                                Modifier.weight(0.52f).fillMaxHeight(),
-                                                Modifier.weight(0.48f).fillMaxHeight()
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            PortalTab.AUDIT -> {
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    item {
-                                        Text(
-                                            text = "DENETİM KAYITLARI (AUDIT LOGS - ${auditLogs.size})",
-                                            color = AppColors.TextPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp
-                                        )
-                                    }
-                                    items(auditLogs, key = { "audit_${it.id}" }) { audit ->
-                                        val timeStr = Instant.ofEpochMilli(audit.createdAtEpoch)
-                                            .atZone(ZoneId.systemDefault())
-                                            .format(logTimeFormatter)
-                                        Card(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
-                                            border = BorderStroke(1.dp, AppColors.Border)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(12.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "${audit.action} • Tablo: ${audit.targetTable} (#${audit.targetId})",
-                                                        color = AppColors.TextPrimary,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp
-                                                    )
-                                                    Text(
-                                                        text = audit.afterSummary.orEmpty(),
-                                                        color = AppColors.TextSecondary,
-                                                        fontSize = 12.sp
-                                                    )
-                                                }
-                                                Column(horizontalAlignment = Alignment.End) {
-                                                    StatusPill(text = audit.actorRole, color = AppColors.Cyan)
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(timeStr, color = AppColors.TextMuted, fontSize = 11.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        OutlinedButton(
+                            onClick = {
+                                selectedPdfDialog = "Kullanım Kılavuzu (v0.7.0)" to PdfAssetHelper.ASSET_USER_MANUAL
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Kullanım Kılavuzu (PDF)", fontSize = 11.5.sp, color = AppColors.Cyan)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                selectedPdfDialog = "Sistem Özellikleri (v0.7.0)" to PdfAssetHelper.ASSET_FEATURE_GUIDE
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Sistem Özellikleri (PDF)", fontSize = 11.5.sp, color = AppColors.Teal)
                         }
                     }
                 }
             }
         }
+
+        selectedPdfDialog?.let { (docTitle, assetName) ->
+            InAppPdfViewerDialog(
+                title = docTitle,
+                assetFileName = assetName,
+                onDismiss = { selectedPdfDialog = null }
+            )
+        }
+        return
+    }
+
+    // YETKİLİ PORTALI ANA EKRANI
+    var activeTab by remember(activeRole) { mutableStateOf(PortalTab.EMPLOYEES) }
+    val visibleTabs = remember(activeRole) {
+        PortalTab.entries.filter { !it.adminOnly || activeRole == UserRole.ADMIN }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AppColors.Background)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // ÜST ÇUBUK
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = AppColors.TopBar,
+            border = BorderStroke(1.dp, AppColors.Border)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                BrandHeaderBlock(
+                    institutionName = initialConfig.institutionName,
+                    institutionLogoPath = initialConfig.institutionLogoPath,
+                    subtitle = if (activeRole == UserRole.ADMIN) "SİSTEM YÖNETİCİSİ PORTALI" else "İK YETKİLİSİ OPERASYON PORTALI",
+                    modifier = Modifier.weight(1f)
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedButton(onClick = { showLivePresenceDialog = true }) {
+                        Text("Kim İçeride?", fontSize = 11.5.sp, color = AppColors.Green)
+                    }
+                    OutlinedButton(onClick = onOpenMonthlyReport) {
+                        Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Aylık Raporlar", fontSize = 11.5.sp)
+                    }
+                    OutlinedButton(onClick = onOpenManagerAi) {
+                        Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("AI Asistan", fontSize = 11.5.sp)
+                    }
+                    OutlinedButton(onClick = {
+                        selectedPdfDialog = "Kullanım Kılavuzu (v0.7.0)" to PdfAssetHelper.ASSET_USER_MANUAL
+                    }) {
+                        Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Kılavuz", fontSize = 11.5.sp, color = AppColors.Cyan)
+                    }
+                    Button(
+                        onClick = onBackToKiosk,
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Red)
+                    ) {
+                        Text("Kiosk'a Dön", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // SUNUCU SAAT SAPMA UYARISI
+        if (!serverClockWarning.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                color = AppColors.Amber.copy(alpha = 0.18f),
+                border = BorderStroke(1.dp, AppColors.Amber)
+            ) {
+                Text(
+                    text = "⏰ Saat Uyumsuzluğu: $serverClockWarning",
+                    color = AppColors.Amber,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // SEKME ÇUBUĞU
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            visibleTabs.forEach { tab ->
+                val selected = activeTab == tab
+                Button(
+                    onClick = { activeTab = tab },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (selected) AppColors.Cyan else AppColors.CardSurface
+                    ),
+                    border = BorderStroke(1.dp, if (selected) AppColors.Cyan else AppColors.Border)
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.title,
+                        tint = if (selected) Color.White else AppColors.TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = tab.title,
+                        color = if (selected) Color.White else AppColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // SEKME İÇERİKLERİ
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (activeTab) {
+                PortalTab.EMPLOYEES -> {
+                    EmployeesManagementTab(
+                        config = initialConfig,
+                        departments = departments,
+                        employees = employees,
+                        schedules = schedules,
+                        pendingNfcAssignUid = pendingNfcAssignUid,
+                        onConsumePendingNfcUid = onConsumePendingNfcUid,
+                        onDownloadCsvTemplate = onDownloadCsvTemplate,
+                        onImportEmployeesCsv = onImportEmployeesCsv,
+                        onExportAllQrBadgesPdf = onExportAllQrBadgesPdf,
+                        onAddEmployee = onAddEmployee,
+                        onUpdateEmployee = onUpdateEmployee,
+                        onTransferNfcTag = onTransferNfcTag
+                    )
+                }
+
+                PortalTab.SHIFT_LEAVE -> {
+                    ShiftLeaveSection(
+                        config = initialConfig,
+                        defaultSchedule = defaultSchedule,
+                        schedules = schedules,
+                        employees = employees,
+                        holidays = holidays,
+                        leaves = leaves,
+                        onSaveHrOperationalToggles = onSaveHrOperationalToggles,
+                        onUpdateDefaultSchedule = onUpdateDefaultSchedule,
+                        onSaveCustomSchedule = onSaveCustomSchedule,
+                        onDeleteCustomSchedule = onDeleteCustomSchedule,
+                        onAddLeaveEntry = onAddLeaveEntry,
+                        onDeleteLeaveEntry = onDeleteLeaveEntry,
+                        onAddBulkHolidays = onAddBulkHolidays,
+                        onDeleteHoliday = onDeleteHoliday
+                    )
+                }
+
+                PortalTab.LOGS -> {
+                    LogsAndManualTab(
+                        employees = employees,
+                        recentLogs = recentLogs,
+                        onAddManualLog = onAddManualLog,
+                        onApproveAutoClosedLog = onApproveAutoClosedLog
+                    )
+                }
+
+                PortalTab.AUDIT -> {
+                    AuditLogsTab(auditLogs = auditLogs)
+                }
+
+                PortalTab.SYSTEM -> {
+                    if (activeRole == UserRole.ADMIN) {
+                        AdminSystemSettingsTab(
+                            initialConfig = initialConfig,
+                            tabletUsageMode = tabletUsageMode,
+                            isLightTheme = isLightTheme,
+                            departments = departments,
+                            syncDiagnostic = syncDiagnostic,
+                            onAddDepartment = onAddDepartment,
+                            onRemoveDepartment = onRemoveDepartment,
+                            onSetLightTheme = onSetLightTheme,
+                            onSaveConfig = onSaveIntegrationConfig,
+                            onChangeRolePin = onChangeRolePin,
+                            onToggleKioskFlag = onToggleKioskFlag,
+                            onSyncSheets = onSyncSheets,
+                            onExportBackup = onExportBackup,
+                            onImportBackup = onImportBackup,
+                            onOpenPdfManual = { title, asset ->
+                                selectedPdfDialog = title to asset
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    selectedPdfDialog?.let { (docTitle, assetName) ->
+        InAppPdfViewerDialog(
+            title = docTitle,
+            assetFileName = assetName,
+            onDismiss = { selectedPdfDialog = null }
+        )
+    }
+
+    if (showLivePresenceDialog) {
+        LivePresenceDialog(
+            employees = employees,
+            recentLogs = recentLogs,
+            onExportEmergencyPdf = onExportEmergencyRollCall,
+            onDismiss = { showLivePresenceDialog = false }
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ManualLogRowCard(
-    log: AttendanceLogEntity,
-    empNameStr: String,
-    logTimeFormatter: DateTimeFormatter
+private fun EmployeesManagementTab(
+    config: IntegrationConfig,
+    departments: List<String>,
+    employees: List<EmployeeEntity>,
+    schedules: List<WorkScheduleEntity>,
+    pendingNfcAssignUid: String?,
+    onConsumePendingNfcUid: () -> Unit,
+    onDownloadCsvTemplate: () -> Unit,
+    onImportEmployeesCsv: (Uri) -> Unit,
+    onExportAllQrBadgesPdf: () -> Unit,
+    onAddEmployee: (String, String, String, String, Long, String?, String?, String?, Int, Int, String?) -> Unit,
+    onUpdateEmployee: (Long, String, String, String, String?, String?, String?, String?, Boolean, Long?, Int?, Int?, String?) -> Unit,
+    onTransferNfcTag: (Long, String) -> Unit
 ) {
-    val timeStr = Instant.ofEpochMilli(log.timestampEpoch)
-        .atZone(ZoneId.systemDefault())
-        .format(logTimeFormatter)
-    val (evtLabel, evtColor) = eventDisplayLabelAndColor(log.eventType)
-    Card(
+    val context = LocalContext.current
+    var fullName by remember { mutableStateOf("") }
+    var tc4 by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var selectedDept by remember(departments) { mutableStateOf(departments.firstOrNull() ?: "Genel") }
+    var selectedShiftId by remember(schedules) { mutableStateOf(schedules.firstOrNull { it.isDefault }?.id ?: 1L) }
+    var nfcUid by remember { mutableStateOf("") }
+    var qrCode by remember { mutableStateOf("") }
+    var photoPath by remember { mutableStateOf<String?>(null) }
+    var leaveAllowanceStr by remember { mutableStateOf("14") }
+    var customRestDay by remember { mutableIntStateOf(0) }
+    var assignmentEndDate by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    var editingEmployee by remember { mutableStateOf<EmployeeEntity?>(null) }
+
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onImportEmployeesCsv(uri)
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            photoPath = EmployeePhotoCapture.saveUriToInternalStorage(context, "emp", uri)
+        }
+    }
+
+    LaunchedEffect(pendingNfcAssignUid) {
+        if (!pendingNfcAssignUid.isNullOrBlank()) {
+            if (editingEmployee == null) {
+                nfcUid = pendingNfcAssignUid
+                onConsumePendingNfcUid()
+            }
+        }
+    }
+
+    // ÜST ARAÇ ÇUBUĞU: TOPLU CSV & QR YAKA KARTLARI PDF
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = AppColors.CardSurface),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
         border = BorderStroke(1.dp, AppColors.Border)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(empNameStr, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(
-                    text = "$timeStr • ${log.authMethod.name} • Senkron: ${log.syncStatus.name}${if (log.isManualOverride) " • MANUEL" else ""}",
-                    color = AppColors.TextSecondary,
-                    fontSize = 11.sp
+            OutlinedButton(onClick = onDownloadCsvTemplate) {
+                Text("CSV Şablon İndir", fontSize = 12.sp)
+            }
+            OutlinedButton(onClick = { csvLauncher.launch("*/*") }) {
+                Text("CSV'den Toplu Yükle", fontSize = 12.sp, color = AppColors.Cyan)
+            }
+            Button(
+                onClick = onExportAllQrBadgesPdf,
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Purple)
+            ) {
+                Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Tüm Personel QR Yaka Kartları (PDF)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    // YENİ PERSONEL EKLEME FORMU
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("YENİ PERSONEL KAYDI", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Ad Soyad") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1.5f)
                 )
-                if (!log.notes.isNullOrBlank()) {
-                    Text(log.notes, color = AppColors.Amber, fontSize = 11.sp)
+                OutlinedTextField(
+                    value = tc4,
+                    onValueChange = { tc4 = it.filter { c -> c.isDigit() }.take(4) },
+                    label = { Text("T.C. Son 4") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(0.8f)
+                )
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("PIN (4-8)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(0.8f)
+                )
+            }
+
+            Text("Birim / Departman Seçimi:", color = AppColors.TextSecondary, fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                departments.forEach { dept ->
+                    FilterChip(
+                        selected = selectedDept.equals(dept, ignoreCase = true),
+                        onClick = { selectedDept = dept },
+                        label = { Text(dept, fontSize = 11.5.sp) }
+                    )
                 }
             }
-            StatusPill(text = evtLabel, color = evtColor)
+
+            if (config.multiShiftEnabled && schedules.isNotEmpty()) {
+                Text("Atanan Vardiya:", color = AppColors.TextSecondary, fontSize = 12.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    schedules.forEach { sc ->
+                        FilterChip(
+                            selected = selectedShiftId == sc.id,
+                            onClick = { selectedShiftId = sc.id },
+                            label = { Text(sc.name, fontSize = 11.5.sp) }
+                        )
+                    }
+                }
+            }
+
+            if (config.customRestDayEnabled) {
+                Text("Kişiye Özel Hafta Tatili Günü:", color = AppColors.TextSecondary, fontSize = 12.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    REST_DAY_LABELS.forEach { (dayVal, dayName) ->
+                        FilterChip(
+                            selected = customRestDay == dayVal,
+                            onClick = { customRestDay = dayVal },
+                            label = { Text(dayName, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = leaveAllowanceStr,
+                    onValueChange = { leaveAllowanceStr = it.filter { c -> c.isDigit() }.take(2) },
+                    label = { Text("Yıllık İzin Hakkı (Gün)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                if (config.assignmentEndDateEnabled) {
+                    OutlinedTextField(
+                        value = assignmentEndDate,
+                        onValueChange = { assignmentEndDate = it },
+                        label = { Text("Görev Bitiş (YYYY-AA-GG)") },
+                        singleLine = true,
+                        colors = appFieldColors(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = nfcUid,
+                    onValueChange = { nfcUid = it.uppercase() },
+                    label = { Text("NFC UID (Kart okutun)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = qrCode,
+                    onValueChange = { qrCode = it },
+                    label = { Text("QR / Barkod Kodu") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        val suffix = (10..99).random()
+                        qrCode = "PER-${tc4.ifEmpty { "0000" }}-$suffix"
+                    }
+                ) {
+                    Text("QR Üret", fontSize = 11.5.sp)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = { photoPickerLauncher.launch("image/*") }) {
+                    Text(if (photoPath != null) "Fotoğraf Seçildi ✓" else "Vesikalık Fotoğraf Seç")
+                }
+                if (qrCode.isNotBlank()) {
+                    QrPreviewBox(qrContent = qrCode, size = 56.dp)
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = {
+                        onAddEmployee(
+                            tc4,
+                            pin,
+                            fullName,
+                            selectedDept,
+                            selectedShiftId,
+                            photoPath,
+                            nfcUid.ifBlank { null },
+                            qrCode.ifBlank { null },
+                            leaveAllowanceStr.toIntOrNull() ?: 14,
+                            customRestDay,
+                            assignmentEndDate.ifBlank { null }
+                        )
+                        fullName = ""
+                        tc4 = ""
+                        pin = ""
+                        nfcUid = ""
+                        qrCode = ""
+                        photoPath = null
+                        assignmentEndDate = ""
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green)
+                ) {
+                    Text("PERSONELİ KAYDET", fontWeight = FontWeight.Bold)
+                }
+            }
         }
+    }
+
+    // KAYITLI PERSONEL LİSTESİ
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("KAYITLI PERSONELLER (${employees.size})", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text("İsim / Birim / Son 4 Ara", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+
+            val schedMap = remember(schedules) { schedules.associateBy { it.id } }
+            val filtered = remember(employees, searchQuery) {
+                val q = searchQuery.trim().lowercase()
+                if (q.isEmpty()) employees
+                else employees.filter {
+                    it.fullName.lowercase().contains(q) ||
+                        it.department.lowercase().contains(q) ||
+                        it.tcLast4.contains(q)
+                }
+            }
+
+            filtered.forEach { emp ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AppColors.InputSurface, RoundedCornerShape(10.dp))
+                        .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    EmployeeAvatar(fullName = emp.fullName, photoPath = emp.photoPath, size = 42.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(emp.fullName, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        val shiftTag = if (config.multiShiftEnabled) " • Vardiya: ${schedMap[emp.shiftId]?.name ?: "Standart"}" else ""
+                        val endTag = if (!emp.assignmentEndDate.isNullOrBlank()) " • Bitiş: ${emp.assignmentEndDate}" else ""
+                        Text(
+                            text = "${emp.department} • Son 4: ${emp.tcLast4} • İzin: ${emp.annualLeaveAllowanceDays}g$shiftTag$endTag",
+                            color = AppColors.TextSecondary,
+                            fontSize = 11.5.sp
+                        )
+                        Text(
+                            text = "NFC: ${emp.nfcTagId ?: "-"} | QR: ${emp.qrCode ?: "-"}",
+                            color = AppColors.TextMuted,
+                            fontSize = 10.5.sp
+                        )
+                    }
+                    StatusPill(
+                        text = if (emp.isActive) "Aktif" else "Pasif",
+                        color = if (emp.isActive) AppColors.Green else AppColors.Red
+                    )
+                    OutlinedButton(onClick = { editingEmployee = emp }) {
+                        Text("Düzenle", fontSize = 11.5.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    // PERSONEL DÜZENLEME & KAYIP NFC KART DEVRİ PENCERESİ
+    editingEmployee?.let { target ->
+        var editName by remember(target) { mutableStateOf(target.fullName) }
+        var editTc4 by remember(target) { mutableStateOf(target.tcLast4) }
+        var editDept by remember(target) { mutableStateOf(target.department) }
+        var editNewPin by remember(target) { mutableStateOf("") }
+        var editNfc by remember(target) { mutableStateOf(target.nfcTagId ?: "") }
+        var editQr by remember(target) { mutableStateOf(target.qrCode ?: "") }
+        var editActive by remember(target) { mutableStateOf(target.isActive) }
+        var editShiftId by remember(target) { mutableStateOf(target.shiftId) }
+        var editLeaveStr by remember(target) { mutableStateOf(target.annualLeaveAllowanceDays.toString()) }
+        var editRestDay by remember(target) { mutableIntStateOf(target.customRestDay) }
+        var editEndDate by remember(target) { mutableStateOf(target.assignmentEndDate ?: "") }
+
+        LaunchedEffect(pendingNfcAssignUid) {
+            if (!pendingNfcAssignUid.isNullOrBlank()) {
+                editNfc = pendingNfcAssignUid
+                onConsumePendingNfcUid()
+            }
+        }
+
+        val existingNfcHolder = remember(editNfc, employees) {
+            val clean = editNfc.trim().uppercase()
+            if (clean.isEmpty()) null
+            else employees.firstOrNull { it.id != target.id && it.nfcTagId.equals(clean, ignoreCase = true) }
+        }
+
+        AlertDialog(
+            onDismissRequest = { editingEmployee = null },
+            title = { Text("Personel Düzenle: ${target.fullName}") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Ad Soyad") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editTc4,
+                            onValueChange = { editTc4 = it.filter { c -> c.isDigit() }.take(4) },
+                            label = { Text("T.C. Son 4") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = editNewPin,
+                            onValueChange = { editNewPin = it.filter { c -> c.isDigit() }.take(8) },
+                            label = { Text("Yeni PIN (Boş=Aynı)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        departments.forEach { d ->
+                            FilterChip(selected = editDept.equals(d, true), onClick = { editDept = d }, label = { Text(d, fontSize = 11.sp) })
+                        }
+                    }
+                    if (config.multiShiftEnabled) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            schedules.forEach { sc ->
+                                FilterChip(selected = editShiftId == sc.id, onClick = { editShiftId = sc.id }, label = { Text(sc.name, fontSize = 11.sp) })
+                            }
+                        }
+                    }
+                    if (config.customRestDayEnabled) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            REST_DAY_LABELS.forEach { (dv, dn) ->
+                                FilterChip(selected = editRestDay == dv, onClick = { editRestDay = dv }, label = { Text(dn, fontSize = 10.5.sp) })
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editLeaveStr,
+                            onValueChange = { editLeaveStr = it.filter { c -> c.isDigit() }.take(2) },
+                            label = { Text("Yıllık İzin (Gün)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (config.assignmentEndDateEnabled) {
+                            OutlinedTextField(
+                                value = editEndDate,
+                                onValueChange = { editEndDate = it },
+                                label = { Text("Bitiş (YYYY-AA-GG)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = editNfc,
+                        onValueChange = { editNfc = it.uppercase() },
+                        label = { Text("NFC Kart UID (Yeni kart okutun)") },
+                        singleLine = true
+                    )
+                    if (existingNfcHolder != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = AppColors.Amber.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, AppColors.Amber)
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Bu NFC kart şu an '${existingNfcHolder.fullName}' üzerinde kayıtlı.",
+                                    color = AppColors.Amber,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Button(
+                                    onClick = {
+                                        onTransferNfcTag(target.id, editNfc)
+                                        editingEmployee = null
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Amber)
+                                ) {
+                                    Text("KARTI BU PERSONELE DEVRET", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editQr,
+                            onValueChange = { editQr = it },
+                            label = { Text("QR / Barkod") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (editQr.isNotBlank()) {
+                            QrPreviewBox(qrContent = editQr, size = 56.dp)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Personel Aktif Durumda")
+                        Switch(checked = editActive, onCheckedChange = { editActive = it })
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateEmployee(
+                            target.id,
+                            editName,
+                            editTc4,
+                            editDept,
+                            editNewPin.ifBlank { null },
+                            null,
+                            editNfc.ifBlank { null },
+                            editQr.ifBlank { null },
+                            editActive,
+                            editShiftId,
+                            editLeaveStr.toIntOrNull(),
+                            editRestDay,
+                            editEndDate.ifBlank { null }
+                        )
+                        editingEmployee = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green)
+                ) {
+                    Text("Kaydet")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingEmployee = null }) { Text("İptal") }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LogsAndManualTab(
+    employees: List<EmployeeEntity>,
+    recentLogs: List<AttendanceLogEntity>,
+    onAddManualLog: (Long, EventType, String, String, String) -> Unit,
+    onApproveAutoClosedLog: (Long) -> Unit
+) {
+    val activeEmps = remember(employees) { employees.filter { it.isActive && !it.isDeleted } }
+    var selectedEmpId by remember(activeEmps) { mutableStateOf(activeEmps.firstOrNull()?.id ?: 0L) }
+    var selectedEvent by remember { mutableStateOf(EventType.OUT) }
+    var dateStr by remember { mutableStateOf(LocalDate.now().toString()) }
+    var timeStr by remember { mutableStateOf("17:00") }
+    var noteStr by remember { mutableStateOf("") }
+    var proofPhotoViewerPath by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeEmps) {
+        if (selectedEmpId == 0L && activeEmps.isNotEmpty()) selectedEmpId = activeEmps.first().id
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("MANUEL HAREKET / EKSİK ÇIKIŞ EKLE", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                activeEmps.forEach { emp ->
+                    FilterChip(
+                        selected = selectedEmpId == emp.id,
+                        onClick = { selectedEmpId = emp.id },
+                        label = { Text("${emp.fullName} (${emp.tcLast4})", fontSize = 11.5.sp) }
+                    )
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(EventType.IN, EventType.OUT, EventType.BREAK_START, EventType.BREAK_END, EventType.TASK_OUT, EventType.TASK_IN).forEach { ev ->
+                    val lbl = when (ev) {
+                        EventType.IN -> "Giriş"
+                        EventType.OUT -> "Çıkış"
+                        EventType.BREAK_START -> "Mola Başlat"
+                        EventType.BREAK_END -> "Mola Bitir"
+                        EventType.TASK_OUT -> "Görevli Çıkış"
+                        EventType.TASK_IN -> "Görev Dönüş"
+                    }
+                    FilterChip(selected = selectedEvent == ev, onClick = { selectedEvent = ev }, label = { Text(lbl, fontSize = 11.5.sp) })
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = dateStr,
+                    onValueChange = { dateStr = it },
+                    label = { Text("Tarih (YYYY-AA-GG)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                SmartTimeInputField("Saat", timeStr, { timeStr = it }, Modifier.weight(1f))
+                OutlinedTextField(
+                    value = noteStr,
+                    onValueChange = { noteStr = it },
+                    label = { Text("Açıklama") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1.2f)
+                )
+            }
+            Button(
+                onClick = {
+                    if (selectedEmpId > 0L) {
+                        onAddManualLog(selectedEmpId, selectedEvent, dateStr, timeStr, noteStr)
+                        noteStr = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("MANUEL HAREKETİ KAYDET", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    val empMap = remember(employees) { employees.associateBy { it.id } }
+    val zoneId = remember { ZoneId.systemDefault() }
+    val fmt = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm") }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("SON GİRİŞ-ÇIKIŞ HAREKETLERİ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            recentLogs.take(40).forEach { log ->
+                val emp = empMap[log.employeeId]
+                val dt = Instant.ofEpochMilli(log.timestampEpoch).atZone(zoneId).format(fmt)
+                val (evLabel, evColor) = eventDisplayLabelAndColor(log.eventType)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AppColors.InputSurface, RoundedCornerShape(8.dp))
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(emp?.fullName ?: "Bilinmeyen", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        val gateStr = if (log.gateLabel.isNotBlank()) " • Kapı: ${log.gateLabel}" else ""
+                        Text("$dt • Yöntem: ${log.authMethod.name}$gateStr", color = AppColors.TextSecondary, fontSize = 11.sp)
+                        if (log.isAutoClosed) {
+                            Text(
+                                text = if (log.autoCloseApproved) "✓ Otomatik Kapatıldı (Onaylandı)" else "⚠ Otomatik Kapatıldı (Onay Bekliyor)",
+                                color = if (log.autoCloseApproved) AppColors.Green else AppColors.Amber,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (!log.photoPath.isNullOrBlank() && File(log.photoPath).exists()) {
+                        OutlinedButton(onClick = { proofPhotoViewerPath = log.photoPath }) {
+                            Text("Kanıt Foto", fontSize = 11.sp)
+                        }
+                    }
+                    if (log.isAutoClosed && !log.autoCloseApproved) {
+                        Button(
+                            onClick = { onApproveAutoClosedLog(log.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Amber)
+                        ) {
+                            Text("Onayla", fontSize = 11.sp)
+                        }
+                    }
+                    StatusPill(text = evLabel, color = evColor)
+                }
+            }
+        }
+    }
+
+    proofPhotoViewerPath?.let { p ->
+        val bmp = remember(p) { BitmapFactory.decodeFile(p)?.asImageBitmap() }
+        AlertDialog(
+            onDismissRequest = { proofPhotoViewerPath = null },
+            title = { Text("Geçiş Doğrulama Fotoğrafı") },
+            text = {
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = "Kanıt Fotoğrafı",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                    )
+                } else {
+                    Text("Fotoğraf dosyası bulunamadı.")
+                }
+            },
+            confirmButton = {
+                Button(onClick = { proofPhotoViewerPath = null }) { Text("Kapat") }
+            }
+        )
     }
 }
 
 @Composable
-private fun HolidayRowItem(
-    hol: HolidayEntryEntity,
-    canDelete: Boolean,
-    onDelete: () -> Unit
-) {
+private fun AuditLogsTab(auditLogs: List<AuditLogEntity>) {
+    val zoneId = remember { ZoneId.systemDefault() }
+    val fmt = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss") }
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = AppColors.InputSurface,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
         border = BorderStroke(1.dp, AppColors.Border)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "${hol.holidayDate} — ${hol.label}",
-                color = AppColors.TextPrimary,
-                fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
-            )
-            if (canDelete) {
-                OutlinedButton(
-                    onClick = onDelete,
-                    border = BorderStroke(1.dp, AppColors.Red.copy(alpha = 0.6f)),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("DENETİM VE GÜVENLİK KAYITLARI (${auditLogs.size})", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            auditLogs.take(60).forEach { item ->
+                val dt = Instant.ofEpochMilli(item.createdAtEpoch).atZone(zoneId).format(fmt)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AppColors.InputSurface, RoundedCornerShape(8.dp))
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = AppColors.Red)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${item.action} (${item.actorRole})", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        Text(item.afterSummary ?: "-", color = AppColors.TextSecondary, fontSize = 11.5.sp)
+                    }
+                    Text(dt, color = AppColors.TextMuted, fontSize = 10.5.sp)
                 }
             }
         }
     }
 }
 
-private fun parseClockToMinutes(raw: String, fallback: Int): Int {
-    val norm = normalizeClockTime(raw) ?: return fallback
-    val parts = norm.split(":")
-    val h = parts[0].toIntOrNull() ?: return fallback
-    val m = parts[1].toIntOrNull() ?: return fallback
-    return h * 60 + m
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminSystemSettingsTab(
+    initialConfig: IntegrationConfig,
+    tabletUsageMode: TabletUsageMode,
+    isLightTheme: Boolean,
+    departments: List<String>,
+    syncDiagnostic: SyncDiagnosticResult,
+    onAddDepartment: (String) -> Unit,
+    onRemoveDepartment: (String) -> Unit,
+    onSetLightTheme: (Boolean) -> Unit,
+    onSaveConfig: (IntegrationConfig) -> Unit,
+    onChangeRolePin: (UserRole, String) -> Unit,
+    onToggleKioskFlag: (Boolean) -> Unit,
+    onSyncSheets: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: (Uri) -> Unit,
+    onOpenPdfManual: (title: String, assetFileName: String) -> Unit
+) {
+    val context = LocalContext.current
+    var instName by remember(initialConfig) { mutableStateOf(initialConfig.institutionName) }
+    var logoPath by remember(initialConfig) { mutableStateOf(initialConfig.institutionLogoPath) }
+    var gateLabel by remember(initialConfig) { mutableStateOf(initialConfig.gateLabel) }
+    var webhookUrl by remember(initialConfig) { mutableStateOf(initialConfig.webhookUrl) }
+    var adminEmail by remember(initialConfig) { mutableStateOf(initialConfig.adminEmail) }
+    var multiGateSync by remember(initialConfig) { mutableStateOf(initialConfig.multiGateSheetsSyncEnabled) }
+    var aiMode by remember(initialConfig) { mutableStateOf(initialConfig.aiMode) }
+    var aiEndpoint by remember(initialConfig) { mutableStateOf(initialConfig.externalAiEndpoint) }
+    var aiKey by remember(initialConfig) { mutableStateOf(initialConfig.externalAiApiKey) }
+
+    // Yönetici güvenlik & donanım anahtarları
+    var camProof by remember(initialConfig) { mutableStateOf(initialConfig.frontCameraProofEnabled) }
+    var lockTask by remember(initialConfig) { mutableStateOf(initialConfig.kioskLockTaskEnabled) }
+    var prominentConfirm by remember(initialConfig) { mutableStateOf(initialConfig.prominentConfirmCardEnabled) }
+    var leaveQueryOn by remember(initialConfig) { mutableStateOf(initialConfig.kioskLeaveBalanceQueryEnabled) }
+    var statusQueryOn by remember(initialConfig) { mutableStateOf(initialConfig.kioskAttendanceStatusQueryEnabled) }
+    var burnInOn by remember(initialConfig) { mutableStateOf(initialConfig.burnInSaverEnabled) }
+    var burnInSecStr by remember(initialConfig) { mutableStateOf(initialConfig.burnInIdleSeconds.toString()) }
+    var doubleTapOn by remember(initialConfig) { mutableStateOf(initialConfig.doubleTapGuardEnabled) }
+    var doubleTapMinStr by remember(initialConfig) { mutableStateOf(initialConfig.doubleTapGuardMinutes.toString()) }
+    var geofenceOn by remember(initialConfig) { mutableStateOf(initialConfig.handheldGeofenceEnabled) }
+    var allowedSsid by remember(initialConfig) { mutableStateOf(initialConfig.allowedWifiSsid) }
+    var geoLatStr by remember(initialConfig) { mutableStateOf(if (initialConfig.geofenceLat != 0.0) initialConfig.geofenceLat.toString() else "") }
+    var geoLonStr by remember(initialConfig) { mutableStateOf(if (initialConfig.geofenceLon != 0.0) initialConfig.geofenceLon.toString() else "") }
+    var geoRadStr by remember(initialConfig) { mutableStateOf(initialConfig.geofenceRadiusMeters.toString()) }
+    var extScannerOn by remember(initialConfig) { mutableStateOf(initialConfig.externalScannerModeEnabled) }
+    var nightBackupOn by remember(initialConfig) { mutableStateOf(initialConfig.autoNightBackupEnabled) }
+    var nightBackupHourStr by remember(initialConfig) { mutableStateOf(initialConfig.autoNightBackupHour.toString()) }
+    var bootStartOn by remember(initialConfig) { mutableStateOf(initialConfig.bootAutoStartEnabled) }
+    var powerMonitorOn by remember(initialConfig) { mutableStateOf(initialConfig.powerThermalMonitorEnabled) }
+
+    var newDeptName by remember { mutableStateOf("") }
+    var newAdminPin by remember { mutableStateOf("") }
+    var newHrPin by remember { mutableStateOf("") }
+
+    val logoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val saved = EmployeePhotoCapture.saveUriToInternalStorage(context, "logo", uri)
+            if (saved != null) logoPath = saved
+        }
+    }
+    val backupRestoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onImportBackup(uri)
+    }
+
+    // 1. KURUM KİMLİĞİ & ÇOKLU KAPI AYARLARI
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("1. KURUM KİMLİĞİ, TEMA VE ÇOKLU KAPI ETİKETİ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = instName,
+                    onValueChange = { instName = it },
+                    label = { Text("Kurum / İşletme Adı") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1.4f)
+                )
+                OutlinedTextField(
+                    value = gateLabel,
+                    onValueChange = { gateLabel = it },
+                    label = { Text("Bu Tabletin Kapı Etiketi") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { logoLauncher.launch("image/*") }) {
+                    Text(if (logoPath.isNotBlank()) "Logo Yüklendi ✓" else "Kurum Logosu Seç")
+                }
+                FilterChip(
+                    selected = !isLightTheme,
+                    onClick = { onSetLightTheme(false) },
+                    label = { Text("Kurumsal Koyu Tema") }
+                )
+                FilterChip(
+                    selected = isLightTheme,
+                    onClick = { onSetLightTheme(true) },
+                    label = { Text("Aydınlık Tema") }
+                )
+                FilterChip(
+                    selected = tabletUsageMode == TabletUsageMode.KIOSK,
+                    onClick = { onToggleKioskFlag(true) },
+                    label = { Text("Sabit Kiosk") }
+                )
+                FilterChip(
+                    selected = tabletUsageMode == TabletUsageMode.HANDHELD,
+                    onClick = { onToggleKioskFlag(false) },
+                    label = { Text("Elde Taşıma") }
+                )
+            }
+        }
+    }
+
+    // 2. GOOGLE SHEETS ÇOKLU KAPI SENKRONİZASYONU & TANI GÜNLÜĞÜ
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("2. GOOGLE SHEETS ÇOKLU KAPI SENKRONİZASYONU & TANI GÜNLÜĞÜ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            OutlinedTextField(
+                value = webhookUrl,
+                onValueChange = { webhookUrl = it },
+                label = { Text("Google Apps Script Web App URL (/exec)") },
+                singleLine = true,
+                colors = appFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = adminEmail,
+                onValueChange = { adminEmail = it },
+                label = { Text("Yönetici Bildirim E-Postası (+1 Saat Raporu)") },
+                singleLine = true,
+                colors = appFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            FeatureToggleRow(
+                title = "Çoklu Kapı Çift Yönlü Eşitleme (Google Sheets)",
+                subtitle = "Birden fazla kapı tableti arasında hareketleri, personelleri, vardiyaları ve izinleri otomatik eşitler.",
+                checked = multiGateSync,
+                onCheckedChange = { multiGateSync = it },
+                badgeText = "Çoklu Kapı",
+                badgeColor = AppColors.Teal
+            )
+
+            // TANI GÜNLÜĞÜ KUTUSU
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(AppColors.InputSurface, RoundedCornerShape(8.dp))
+                    .border(1.dp, if (syncDiagnostic.success) AppColors.Green.copy(alpha = 0.5f) else AppColors.Red, RoundedCornerShape(8.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Senkronizasyon Tanı Günlüğü (Son Kontrol: ${syncDiagnostic.syncedAtFormatted})",
+                    color = AppColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = syncDiagnostic.statusSummary,
+                    color = if (syncDiagnostic.success) AppColors.Green else AppColors.Red,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            OutlinedButton(onClick = onSyncSheets, modifier = Modifier.fillMaxWidth()) {
+                Text("ŞİMDİ SENKRONİZE ET VE BAĞLANTIYI TEST ET", color = AppColors.Cyan, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    // 3. YÖNETİCİ GÜVENLİK, DONANIM VE KİOSK SEÇENEKLERİ
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("3. KİOSK GÜVENLİK VE DONANIM MODÜLLERİ", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                StatusPill(text = "Sadece Yönetici", color = AppColors.Red)
+            }
+
+            FeatureToggleRow(
+                title = "Tam Ekran Kiosk Sabitleme (LockTask) & Yan Tuş Koruması",
+                subtitle = "Uygulamadan çıkışı ve ses tuşlarını kilitler; yan tuşlara basıldığında 3 saniyelik uyarı şeridi gösterir.",
+                checked = lockTask,
+                onCheckedChange = { lockTask = it }
+            )
+            FeatureToggleRow(
+                title = "Giriş-Çıkışta Ön Kamera Kanıt Fotoğrafı",
+                subtitle = "PIN ve QR geçişlerinde sessiz olay fotoğrafı çeker; 30 günden eski kayıtları otomatik temizler.",
+                checked = camProof,
+                onCheckedChange = { camProof = it }
+            )
+            FeatureToggleRow(
+                title = "Belirgin 'GİRİŞ / ÇIKIŞ BAŞARILI' Onay Kartı",
+                subtitle = "İşlem tamamlandığında ekran ortasında büyük puntolu onay kartı gösterir.",
+                checked = prominentConfirm,
+                onCheckedChange = { prominentConfirm = it }
+            )
+            FeatureToggleRow(
+                title = "Kiosk Ekranında Kalan Yıllık İzin Bakiyesi Sorgulama",
+                subtitle = "Personelin T.C. Son 4 + PIN ile kalan yıllık izin gününü sorgulamasına izin verir.",
+                checked = leaveQueryOn,
+                onCheckedChange = { leaveQueryOn = it }
+            )
+            FeatureToggleRow(
+                title = "Kiosk Ekranında Aylık Devam Durumu Sorgulama",
+                subtitle = "İzin bakiyesinden bağımsız olarak personelin o ayki çalışma saati ve geç kalma sayısını gösterir.",
+                checked = statusQueryOn,
+                onCheckedChange = { statusQueryOn = it }
+            )
+            FeatureToggleRow(
+                title = "Minimum Geçiş Aralığı Koruması (Çift Okutma Onayı)",
+                subtitle = "Kısa süre içinde yapılan ikinci okutmada doğrudan çıkış yerine onay penceresi açar.",
+                checked = doubleTapOn,
+                onCheckedChange = { doubleTapOn = it }
+            )
+            if (doubleTapOn) {
+                OutlinedTextField(
+                    value = doubleTapMinStr,
+                    onValueChange = { doubleTapMinStr = it.filter { c -> c.isDigit() }.take(3) },
+                    label = { Text("Çift Okutma Koruma Süresi (Dakika, örn: 15)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            FeatureToggleRow(
+                title = "Ekran Yanma Koruması & Gece Parlaklık Tasarrufu",
+                subtitle = "Hareketsizlik süresi dolduğunda ekranı karartıp saati yavaşça kaydırır.",
+                checked = burnInOn,
+                onCheckedChange = { burnInOn = it }
+            )
+            if (burnInOn) {
+                OutlinedTextField(
+                    value = burnInSecStr,
+                    onValueChange = { burnInSecStr = it.filter { c -> c.isDigit() }.take(4) },
+                    label = { Text("Bekleme Süresi (Saniye, örn: 180)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            FeatureToggleRow(
+                title = "Elde Taşıma Modu Kurum Wi-Fi (SSID) / GPS Konum Çiti",
+                subtitle = "Tablet elde taşınırken yalnızca belirlenen kurum Wi-Fi ağında veya konum yarıçapında geçişe izin verir.",
+                checked = geofenceOn,
+                onCheckedChange = { geofenceOn = it }
+            )
+            if (geofenceOn) {
+                OutlinedTextField(
+                    value = allowedSsid,
+                    onValueChange = { allowedSsid = it },
+                    label = { Text("İzinli Kurum Wi-Fi Adı (SSID)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = geoLatStr,
+                        onValueChange = { geoLatStr = it },
+                        label = { Text("Enlem (Lat)") },
+                        singleLine = true,
+                        colors = appFieldColors(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = geoLonStr,
+                        onValueChange = { geoLonStr = it },
+                        label = { Text("Boylam (Lon)") },
+                        singleLine = true,
+                        colors = appFieldColors(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = geoRadStr,
+                        onValueChange = { geoRadStr = it.filter { c -> c.isDigit() }.take(4) },
+                        label = { Text("Yarıçap (m)") },
+                        singleLine = true,
+                        colors = appFieldColors(),
+                        modifier = Modifier.weight(0.9f)
+                    )
+                }
+            }
+            FeatureToggleRow(
+                title = "Harici USB / Bluetooth Barkod Okuyucu Dinleyicisi",
+                subtitle = "Metin kutusuna tıklamaya gerek kalmadan harici okuyucudan gelen QR/barkodları yakalar.",
+                checked = extScannerOn,
+                onCheckedChange = { extScannerOn = it }
+            )
+            FeatureToggleRow(
+                title = "Otomatik Gece Yerel Yedekleme Planlayıcısı",
+                subtitle = "Her gece belirlenen saatte Download/PersonelTakipYedek klasörüne son 7 günü koruyarak JSON yedeği alır.",
+                checked = nightBackupOn,
+                onCheckedChange = { nightBackupOn = it }
+            )
+            if (nightBackupOn) {
+                OutlinedTextField(
+                    value = nightBackupHourStr,
+                    onValueChange = { nightBackupHourStr = it.filter { c -> c.isDigit() }.take(2) },
+                    label = { Text("Gece Yedekleme Saati (0-23, örn: 2)") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            FeatureToggleRow(
+                title = "Cihaz Açılışında Otomatik Başlatma (BOOT_COMPLETED)",
+                subtitle = "Elektrik kesintisi veya yeniden başlatma sonrasında uygulamayı otomatik açar.",
+                checked = bootStartOn,
+                onCheckedChange = { bootStartOn = it }
+            )
+            FeatureToggleRow(
+                title = "Güç Kesintisi & Aşırı Isınma İzleme (45°C / %20 Pil)",
+                subtitle = "Şarj kesildiğinde veya tablet aşırı ısındığında Kiosk üst çubuğunda uyarı verir.",
+                checked = powerMonitorOn,
+                onCheckedChange = { powerMonitorOn = it }
+            )
+
+            // AI ASİSTAN MODU
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = aiMode == AiAssistantMode.LOCAL_RULE_ENGINE,
+                    onClick = { aiMode = AiAssistantMode.LOCAL_RULE_ENGINE },
+                    label = { Text("Çevrimdışı Yerel AI") }
+                )
+                FilterChip(
+                    selected = aiMode == AiAssistantMode.EXTERNAL_LLM,
+                    onClick = { aiMode = AiAssistantMode.EXTERNAL_LLM },
+                    label = { Text("Harici AI Endpoint") }
+                )
+            }
+            if (aiMode == AiAssistantMode.EXTERNAL_LLM) {
+                OutlinedTextField(value = aiEndpoint, onValueChange = { aiEndpoint = it }, label = { Text("Harici AI Endpoint URL") }, singleLine = true, colors = appFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = aiKey, onValueChange = { aiKey = it }, label = { Text("Harici AI API Anahtarı") }, singleLine = true, colors = appFieldColors(), modifier = Modifier.fillMaxWidth())
+            }
+
+            Button(
+                onClick = {
+                    onSaveConfig(
+                        initialConfig.copy(
+                            institutionName = instName,
+                            institutionLogoPath = logoPath,
+                            gateLabel = gateLabel,
+                            webhookUrl = webhookUrl,
+                            adminEmail = adminEmail,
+                            multiGateSheetsSyncEnabled = multiGateSync,
+                            aiMode = aiMode,
+                            externalAiEndpoint = aiEndpoint,
+                            externalAiApiKey = aiKey,
+                            frontCameraProofEnabled = camProof,
+                            kioskLockTaskEnabled = lockTask,
+                            prominentConfirmCardEnabled = prominentConfirm,
+                            kioskLeaveBalanceQueryEnabled = leaveQueryOn,
+                            kioskAttendanceStatusQueryEnabled = statusQueryOn,
+                            burnInSaverEnabled = burnInOn,
+                            burnInIdleSeconds = burnInSecStr.toIntOrNull() ?: 180,
+                            doubleTapGuardEnabled = doubleTapOn,
+                            doubleTapGuardMinutes = doubleTapMinStr.toIntOrNull() ?: 15,
+                            handheldGeofenceEnabled = geofenceOn,
+                            allowedWifiSsid = allowedSsid,
+                            geofenceLat = geoLatStr.toDoubleOrNull() ?: 0.0,
+                            geofenceLon = geoLonStr.toDoubleOrNull() ?: 0.0,
+                            geofenceRadiusMeters = geoRadStr.toIntOrNull() ?: 150,
+                            externalScannerModeEnabled = extScannerOn,
+                            autoNightBackupEnabled = nightBackupOn,
+                            autoNightBackupHour = nightBackupHourStr.toIntOrNull() ?: 2,
+                            bootAutoStartEnabled = bootStartOn,
+                            powerThermalMonitorEnabled = powerMonitorOn
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Green),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("TÜM SİSTEM AYARLARINI KAYDET", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    // 4. BİRİM YÖNETİMİ, ŞİFRE / PUK & YEDEKLEME
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = AppColors.CardSurface,
+        border = BorderStroke(1.dp, AppColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("4. BİRİMLER, YETKİLİ ŞİFRELERİ, PUK KODU VE YEDEKLEME", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newDeptName,
+                    onValueChange = { newDeptName = it },
+                    label = { Text("Yeni Birim Adı") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        onAddDepartment(newDeptName)
+                        newDeptName = ""
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Cyan)
+                ) {
+                    Text("Birim Ekle")
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                departments.forEach { d ->
+                    FilterChip(
+                        selected = true,
+                        onClick = { onRemoveDepartment(d) },
+                        label = { Text("$d  ✕", fontSize = 11.5.sp) }
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newAdminPin,
+                    onValueChange = { newAdminPin = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("Yeni Yönetici PIN") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(onClick = { onChangeRolePin(UserRole.ADMIN, newAdminPin); newAdminPin = "" }) {
+                    Text("Değiştir")
+                }
+                OutlinedTextField(
+                    value = newHrPin,
+                    onValueChange = { newHrPin = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("Yeni İK PIN") },
+                    singleLine = true,
+                    colors = appFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(onClick = { onChangeRolePin(UserRole.HR, newHrPin); newHrPin = "" }) {
+                    Text("Değiştir")
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = AppColors.Amber.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, AppColors.Amber)
+            ) {
+                Text(
+                    text = "Acil Durum Kurtarma Kodu (PUK): ${initialConfig.emergencyPukCode}  (Yönetici PIN unutulursa 5 hatalı girişten sonra kullanılır)",
+                    color = AppColors.Amber,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onExportBackup,
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Blue),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Tam Yedek Al (JSON + Görseller)", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { backupRestoreLauncher.launch("application/json") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Yedekten Geri Yükle (JSON)", fontSize = 12.sp)
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onOpenPdfManual("Kullanım Kılavuzu (v0.7.0)", PdfAssetHelper.ASSET_USER_MANUAL) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Kullanım Kılavuzu (PDF Aç)", color = AppColors.Cyan, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { onOpenPdfManual("Sistem Özellikleri (v0.7.0)", PdfAssetHelper.ASSET_FEATURE_GUIDE) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Sistem Özellikleri (PDF Aç)", color = AppColors.Teal, fontSize = 12.sp)
+                }
+            }
+
+            Text(
+                text = "Sürüm: v${BuildConfig.VERSION_NAME} (Derleme ${BuildConfig.VERSION_CODE}) • KVKK 2026/921 Uyumlu Çevrimdışı PDKS",
+                color = AppColors.TextMuted,
+                fontSize = 11.sp
+            )
+        }
+    }
 }

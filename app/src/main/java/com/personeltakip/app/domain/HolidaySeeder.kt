@@ -35,6 +35,7 @@ object HolidaySeeder {
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val array = JSONArray(body)
             val parsed = mutableListOf<HolidayEntryEntity>()
+            val now = System.currentTimeMillis()
 
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
@@ -55,7 +56,8 @@ object HolidaySeeder {
                         label = labelStr,
                         isHalfDay = obj.optBoolean("halfDay", false),
                         source = HolidaySource.ONLINE_SEED,
-                        isSample = true
+                        isSample = true,
+                        updatedAtEpoch = now
                     )
                 )
             }

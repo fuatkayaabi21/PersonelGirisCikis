@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personeltakip.app.data.model.EventType
+import com.personeltakip.app.domain.QrMatrixGenerator
 import com.personeltakip.app.ui.theme.AppColors
 import java.io.File
 
@@ -63,10 +65,88 @@ fun normalizeClockTime(raw: String): String? {
     return "%02d:%02d".format(h, m)
 }
 
+fun parseMinutesFromTime(raw: String, fallback: Int = 480): Int {
+    val norm = normalizeClockTime(raw) ?: return fallback
+    val parts = norm.split(":")
+    return parts[0].toInt() * 60 + parts[1].toInt()
+}
+
+fun formatMinutesToTime(minutes: Int): String {
+    val safe = minutes.coerceIn(0, 1439)
+    return "%02d:%02d".format(safe / 60, safe % 60)
+}
+
 fun Modifier.trackUserActivity(onActivity: () -> Unit): Modifier = this.pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         onActivity()
+    }
+}
+
+@Composable
+fun FeatureToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    badgeText: String? = null,
+    badgeColor: Color = AppColors.Cyan
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(AppColors.InputSurface)
+            .border(1.dp, if (checked) AppColors.Cyan.copy(alpha = 0.45f) else AppColors.Border, RoundedCornerShape(10.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = title,
+                    color = AppColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    StatusPill(text = badgeText, color = badgeColor)
+                }
+            }
+            Text(
+                text = subtitle,
+                color = AppColors.TextSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+fun QrPreviewBox(
+    qrContent: String,
+    size: Dp = 84.dp
+) {
+    val bmp = remember(qrContent) {
+        qrContent.trim().takeIf { it.isNotEmpty() }?.let {
+            QrMatrixGenerator.renderBitmap(it, 160).asImageBitmap()
+        }
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = "QR Kodu",
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White)
+                .border(1.dp, AppColors.Border, RoundedCornerShape(8.dp))
+                .padding(4.dp)
+        )
     }
 }
 

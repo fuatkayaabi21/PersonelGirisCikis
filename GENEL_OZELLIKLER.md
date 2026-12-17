@@ -1,23 +1,38 @@
-# Personel Giriş-Çıkış Takip — Genel Özellikler ve Mimari (v0.4.0)
+# Personel Takip Sistemi (PDKS) — Genel Özellikler ve Teknik Mimari (v0.7.0)
 
-**Sürüm:** `0.4.0` (Kurumsal Koyu Tema & Tam Arayüz Tasarımı)  
-**Platform:** Android Tablet (`minSdk 26`, `compileSdk 35`, `targetSdk 35`)  
-**Mimari:** Çevrimdışı Öncelikli (Offline-First), Room (SQLite), Jetpack Compose, Material 3, GitHub Actions CI/CD
+## 1. Mimari Yapı ve Mevzuat Uyumu
+- **Offline-First SQLite (Room v2):** Tüm veriler cihaz üzerindeki yerel veritabanında tutulur; her kayıt sonrası `WAL checkpoint` çalıştırılarak ani elektrik kesintilerine karşı bütünlük korunur.
+- **KVKK 2026/921 Uyumu:** Biyometrik parmak izi veya yüz tanıma şablonu saklanmaz. Kimlik doğrulama T.C. Son 4 + SHA-256 özetli PIN, fiziksel NFC kart ve QR/Barkod üzerinden yapılır. Opsiyonel ön kamera özelliği yalnızca biyometrik eşleştirme yapmayan olay kanıt fotoğrafı kaydeder.
 
----
+## 2. Rol Bazlı Yetki Dağılımı (`HR` ve `ADMIN`)
 
-## 1. Kurumsal Koyu Arayüz ve Kiosk Ana Ekranı
-* **Üst Bilgi Çubuğu:** Kurum logosu, kurum adı, canlı dijital saat ve Türkçe tarih, mod/donanım durum etiketleri (`KIOSK MODU`, `NFC`, `QR`) ve `İK / YÖNETİCİ GİRİŞİ`.
-* **Dokunmatik Kiosk Deneyimi:** T.C. son 4 + PIN girişi için dahili dokunmatik sayısal tuş takımı (numpad), renkli işlem butonları (`GİRİŞ YAP`, `ÇIKIŞ YAP`, `MOLA BAŞLAT`, `MOLA BİTİR`, `GÖREVLİ ÇIKIŞ`), hızlı QR/Barkod kutusu ve arka plan NFC okuyucu.
-* **Canlı Sağ Panel:** Aynı T.C. son 4 hanesine sahip personeller için fotoğraflı seçim kartları ve gerçek zamanlı `SON HAREKETLER (CANLI AKIŞ)` listesi.
+| Modül / Ayar Grubu | İK Yetkilisi (`HR`) | Yönetici (`ADMIN`) |
+| :--- | :---: | :---: |
+| Personel, Birim, Görev Bitiş Tarihi & Kayıp NFC Kart Devri | Tam Yetki | Tam Yetki |
+| Çoklu Vardiya, Esnek Mesai, Sabit Mola & Otomatik Kapatma Onayı | Tam Yetki | Tam Yetki |
+| Yıllık İzin, Sağlık Raporu, Saatlik Mazeret & Yarım Gün Arife | Tam Yetki | Tam Yetki |
+| Canlı Kim İçeride Panosu, 1–31 Puantaj Matrisi & QR Yaka Kartı PDF | Tam Yetki | Tam Yetki |
+| Kiosk Duyuru Bandı & Türkçe Sesli Karşılama (TTS) | Tam Yetki | Tam Yetki |
+| Kiosk Ekran Sabitleme (`LockTask`), Ön Kamera & Bakiye/Devam Görünürlüğü | Görüntüleme | Tam Yetki |
+| Elde Taşıma Wi-Fi/GPS Çiti, Çoklu Kapı Eşitleme, Yedekleme & Şifre/PUK | — | Tam Yetki |
 
-## 2. Sol Menülü İK ve Yönetici Portalı
-* **Personel Yönetimi (2 Sütunlu):** Sol sütunda arama ve fotoğraflı personel listesi, sağ sütunda yeni personel ekleme / düzenleme formu (Kamera çökme korumalı + Galeri, NFC UID, QR/Barkod, Aktif/Pasif).
-* **Hareketler & Manuel Kayıt:** Son hareketler akışı ve eksik çıkışlar için manuel düzeltme (`isManualOverride`) formu.
-* **Mesai & Tatil Ayarları:** Haftalık çalışma günleri, vardiya saatleri, tolerans, mola takibi, toplu tatil ekleme ve tekil silme.
-* **Sistem Ayarları (Yönetici):** Kurum adı ve logosu, Kiosk / Elde Taşıma modu, +1 saat e-posta, Google Sheets Web App URL, AI ayarları ve Yönetici/İK PIN değiştirme.
-* **Denetim Kayıtları (Audit):** Tüm sistem değişikliklerinin zaman damgalı listesi.
-
-## 3. Aylık Rapor ve Yönetici AI Asistanı
-* **Aylık Rapor Paneli:** 4 adet KPI özet kartı, hızlı filtreler (`Tüm Personeller`, `Eksik Çıkışı Olanlar`, `Geç Kalanlar`), tablo görünümü ve Excel/PDF/CSV paylaşımı.
-* **Yönetici AI Asistanı:** Hızlı analiz etiketleri ve 4 kartlı yönetici özeti (Yönetici Özeti, Kritik Eksik Çıkış Alarmı, Kronik Gecikme Eğilimleri, AI Aksiyon ve Tavsiyeler).
+## 3. Tercihli Modül Listesi (19 Seçenekli Özellik)
+1. Çoklu Vardiya Sistemi
+2. Esnek Saatli / Part-Time Vardiya Modeli
+3. Sabit Ara Dinlenme (Yasal Mola) Düşümü
+4. Otomatik Vardiya Kapatma
+5. Kişiye Özel Hafta Tatili Günü
+6. Görev Bitiş Tarihi (Stajyer / Taşeron Otomatik Pasif)
+7. Giriş-Çıkışta Ön Kamera Kanıt Fotoğrafı (30 gün / %10 disk korumalı)
+8. Tam Ekran Kiosk Sabitleme (`LockTask`) & Yan Tuş Uyarı Şeridi
+9. Belirgin "GİRİŞ / ÇIKIŞ BAŞARILI" Onay Kartı
+10. Türkçe Sesli İsimli Karşılama (`TextToSpeech`)
+11. Kiosk Kalan Yıllık İzin Bakiyesi Sorgulama
+12. Kiosk Aylık Devam Durumu Sorgulama
+13. Kiosk Duyuru ve Vardiya Notu Bandı
+14. Ekran Yanma Koruması & Gece Parlaklık Tasarrufu
+15. Minimum Geçiş Aralığı Koruması (Bilinçsiz Çift Okutma Onayı)
+16. Elde Taşıma Modu Kurum Wi-Fi (SSID) / GPS Konum Çiti
+17. Harici USB / Bluetooth Barkod Okuyucu Global Dinleyicisi
+18. Otomatik Gece Yerel Yedekleme Planlayıcısı (`Download/PersonelTakipYedek`, son 7 gün)
+19. Cihaz Açılışında Otomatik Başlatma (`BOOT_COMPLETED`) & Güç/Isı İzleme (45°C / %20 pil)

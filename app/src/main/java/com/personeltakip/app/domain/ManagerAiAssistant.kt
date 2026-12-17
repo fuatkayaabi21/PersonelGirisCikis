@@ -21,6 +21,11 @@ object ManagerAiAssistant {
         }
 
         val totalMissingCheckouts = rows.sumOf { it.second.missingCheckoutCount }
+        val totalAutoClosed = rows.sumOf { it.second.autoClosedCount }
+        val totalOvertimeMins = rows.sumOf { it.second.weeklyOvertimeMinutes }
+        val totalHolidayMins = rows.sumOf { it.second.holidayWorkMinutes }
+        val totalLeaveDays = rows.sumOf { it.second.annualLeaveDaysUsed + it.second.medicalReportDays + it.second.otherLeaveDays }
+
         val topLate = rows
             .filter { it.second.presentDaysCount > 0 }
             .sortedByDescending { it.second.lateArrivalRatePercent }
@@ -33,13 +38,14 @@ object ManagerAiAssistant {
             .takeIf { !it.isNaN() } ?: 0.0
 
         val sb = StringBuilder()
-        sb.appendLine("1. Eksik Çıkış Kontrolü: Toplam $totalMissingCheckouts eksik çıkış kaydı bulunuyor. İlgili personeller için İK Portalı > Hareketler sekmesinden manuel çıkış düzeltmesi yapılmalıdır.")
+        sb.appendLine("1. Eksik Çıkış & Otomatik Kapatma: Toplam $totalMissingCheckouts eksik çıkış ve $totalAutoClosed otomatik kapatılan vardiya kaydı bulunuyor.")
         sb.appendLine("2. Geç Kalma Eğilimi: Genel ortalama geç kalma oranı ${"%.1f".format(avgLatePercent)}%. ${if (avgLatePercent > 10.0) "Sabah vardiya başlangıç toleransı gözden geçirilmelidir." else "Geç kalma oranı kontrol altında görünüyor."}")
         if (topLate.isNotEmpty()) {
             val names = topLate.joinToString(", ") { "${it.first.fullName} (%${"%.1f".format(it.second.lateArrivalRatePercent)})" }
-            sb.appendLine("3. Öncelikli Takip: $names.")
+            sb.appendLine("3. Öncelikli Geç Kalma Takibi: $names.")
         }
-        sb.appendLine("4. Raporlama: Güncel aylık raporu PDF olarak paylaşabilir veya Google Sheets'e aktarabilirsiniz.")
+        sb.appendLine("4. Fazla Mesai & İzin Özeti: Haftalık 45 saat aşımı toplam ${MonthlyReportCalculator.formatDecimalHours(totalOvertimeMins)} saat, tatil mesaisi ${MonthlyReportCalculator.formatDecimalHours(totalHolidayMins)} saat, izin/rapor toplamı $totalLeaveDays gündür.")
+        sb.appendLine("5. Bordro & Çıktı: Muhasebe Puantaj (CSV) veya 1–31 Gün Matris PDF çıktısını Aylık Raporlar ekranından alabilirsiniz.")
         if (question.isNotBlank()) {
             sb.appendLine("Soru Odaklı Not: '$question' talebi $periodLabel verileri üzerinden değerlendirildi.")
         }
@@ -70,11 +76,13 @@ object ManagerAiAssistant {
             conn = (URL(cleanUrl).openConnection() as? HttpURLConnection)
                 ?: return@withContext "[Uyarı: Harici AI bağlantısı kurulamadı — Yerel analiz gösteriliyor]\n\n$localSummary"
 
-            val promptText = "" +
-                "Aşağıdaki aylık personel devam özetini yönetici için kısa, net ve aksiyon odaklı yorumla.\n" +
-                "Eksik çıkışlarda \"Giriş yaptı, çıkış yapmadı\" ifadesini koru.\n" +
-                "Soru: ${question.ifBlank { "Aylık genel durum ve dikkat edilmesi gerekenler" }}\n" +
-                "Özet Verisi:\n$localSummary"
+            val promptText = buildString {
+                appendLine("Aşağıdaki aylık personel devam özetini yönetici için kısa, net ve aksiyon odaklı yorumla.")
+                appendLine("Eksik çıkışlarda \"Giriş yaptı, çıkış yapmadı\" ifadesini koru.")
+                appendLine("Soru: ${question.ifBlank { "Aylık genel durum ve dikkat edilmesi gerekenler" }}")
+                appendLine("Özet Verisi:")
+                append(localSummary)
+            }
 
             val bodyJson = JSONObject().apply {
                 put("prompt", promptText)

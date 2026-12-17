@@ -1,41 +1,39 @@
-# Personel Takip Sistemi (PDKS) — v0.6.0
+# Personel Takip Sistemi (PDKS) — v0.7.0
 
-Android tablet ve telefonlar için geliştirilmiş, çevrimdışı öncelikli (Room DB), çoklu doğrulamalı (T.C. Son 4 + PIN, NFC kart/etiket, QR/Barkod) ve Google Sheets entegrasyonlu **Personel Devam Kontrol Sistemi (PDKS)** uygulamasıdır.
+Android tablet ve telefonlar için geliştirilmiş, çevrimdışı öncelikli (**Offline-First Room DB**), **KVKK 2026/921** uyumlu, çoklu kapı senkronizasyonlu ve 19 seçenekli modül mimarisine sahip **Personel Devam Kontrol Sistemi (PDKS)** uygulamasıdır.
 
-## Öne Çıkan Özellikler
+## Öne Çıkan Özellikler (v0.7.0)
 
-- **Çoklu Kimlik Doğrulama (Kiosk Ekranı):**
-  - T.C. Kimlik Son 4 Hane + kişisel PIN kodu ile hızlı giriş/çıkış.
-  - Aynı T.C. son 4 hanesine sahip personellerde yalnızca **hem T.C. son 4 hem PIN** aynıysa fotoğraflı kart seçimi açılır; tek dokunuşla kayıt tamamlanır.
-  - NFC kart/etiket okutma ve QR/Barkod okutma desteği.
-  - 60 saniye mükerrer kayıt koruması, 5 hatalı PIN sonrası 30 saniye güvenlik kilidi ve sistem saati sapma denetimi.
-- **Yetkili Yönetim Portalı (İK & Yönetici):**
-  - **Varsayılan Yönetici PIN:** `9999`
-  - **Varsayılan İK Yetkilisi PIN:** `1111`
-  - **Otomatik Oturum Zaman Aşımı:** Yetkili portalında 3 dakika işlem yapılmazsa güvenlik nedeniyle oturum otomatik kapatılır.
-  - **Merkezi Birim / Departman Yönetimi:** Birimler Yönetici > Sistem Ayarları altından tanımlanır; personel formunda listeden seçilir.
-  - **Toplu Personel Aktarımı:** Örnek CSV şablonu indirme ve tek dosyadan toplu personel yükleme.
-  - **Tam Yedekleme & Geri Yükleme:** JSON formatında tam veritabanı yedeği alma ve yedekten geri yükleme.
-  - **Koyu & Aydınlık Tema:** Yönetici ayarlarından Kurumsal Koyu veya Aydınlık tema seçimi.
-- **Mesai, Tatil & Akıllı Saat Girişi:**
-  - Varsayılan mesai saatleri `08:00 - 17:00` ve Pazartesi–Pazar tek satır çalışma günü seçimi.
-  - Sabit `:` ayraçlı, saat girildiğinde otomatik dakika alanına geçen ve `8:00` girişlerini `08:00` olarak tamamlayan akıllı saat kutuları.
-- **Aylık Raporlar & Yönetici AI Asistanı:**
-  - Eksik çıkış (`Giriş yaptı, çıkış yapmadı`), geç kalma oranı, ortalama mesai süresi hesaplamaları.
-  - **EXCEL (UTF-8 BOM CSV)**, **PDF** ve **CSV** dışa aktarım ve paylaşım.
-  - Çevrimdışı yerel analiz motoru ve harici LLM API desteği.
-- **Google Sheets & Otomatik Arka Plan Senkronizasyonu:**
-  - `apps-script/Code.gs` betiği Google Apps Script üzerinden Web App olarak yayınlandığında her kiosk kaydı arka planda otomatik olarak Google Sheets'e aktarılır.
+- **Çoklu Kimlik Doğrulama & Kiosk Güvenliği:**
+  - T.C. Kimlik Son 4 Hane + kişisel PIN kodu (aynı son 4 ve PIN eşleşmesinde fotoğraflı kart seçimi).
+  - Fiziksel NFC kart/anahtarlık okuma (cep telefonlarının `08` ön ekli rastgele dinamik NFC kimliklerini otomatik engeller).
+  - Kamera/ekran QR ve odak kaybı olmadan çalışan harici USB/Bluetooth barkod okuyucu dinleyicisi.
+  - Seçenekli **Tam Ekran Kiosk Sabitleme (`LockTask`)** ve yan tuşlara basıldığında 3 saniyelik bilgilendirme şeridi.
+  - Seçenekli **Belirgin "GİRİŞ / ÇIKIŞ BAŞARILI" Onay Kartı**, **Türkçe Sesli İsimli Karşılama (TTS)**, **Kiosk Duyuru Bandı** ve **Ekran Yanma Koruması**.
+  - Birbirinden bağımsız açılıp kapatılabilen **Kiosk İzin Bakiyesi Sorgulama** ve **Aylık Devam Durumu Sorgulama**.
+- **Çoklu Kapı ve Çoklu Tablet Eşitleme:**
+  - Her tablete özel **Kapı / Konum Etiketi** (*Ana Nizamiye*, *Teknik Ofis* vb.).
+  - İnternetli ortamlarda Google Sheets üzerinden çift yönlü hareket, personel, vardiya, izin ve ayar eşitlemesi (`SYNC_MULTI_GATE`); internetsiz ortamlarda ise görsel destekli tam JSON yedek aktarımı.
+- **Vardiya, İzin ve 4857 Sayılı Kanun Uyumlu Puantaj:**
+  - Seçenekli **Çoklu Vardiya Sistemi** (gece vardiyası dahil), **Esnek Saatli / Part-Time Mesai**, **Sabit Ara Dinlenme Düşümü** ve **Otomatik Vardiya Kapatma**.
+  - Yıllık izin, sağlık raporu, ücretsiz/idari izin, saatlik mazeret izni, kişiye özel hafta tatili günü ve yarım gün arife tanımları.
+  - Haftalık **45 saat fazla mesai** ve tatil çalışması ayrıştırması; **1–31 Gün Renkli Puantaj Matrisi**, **Muhasebe Puantaj CSV**, **Canlı "Kim İçeride?" Panosu**, **İSG Acil Durum Yoklama PDF** ve **Fotoğraflı QR Yaka Kartı PDF**.
+- **Uygulama İçi PDF Dokümanlar:**
+  - APK içine gömülü `KULLANIM_KILAVUZU.pdf` (adım adım operasyon rehberi) ve `OZELLIK_TANITIMI.pdf` (kurumsal ürün ve mimari föyü) yerleşik PDF okuyucu ile internetsiz görüntülenip paylaşılabilir.
+
+## Varsayılan Giriş Bilgileri
+
+- **Yönetici (ADMIN) PIN:** `9999` (5 hatalı denemede 8 haneli Acil Durum PUK kodu ile sıfırlanabilir)
+- **İK Yetkilisi (HR) PIN:** `1111`
 
 ## Kurulum ve APK Derleme (GitHub Actions)
 
-1. Depoyu GitHub'a yükleyin (`main` dalı).
-2. **Actions > Android Tablet Build** iş akışı otomatik çalışır; sabit imzalama anahtarı (`deterministic-debug.keystore`) sayesinde yeni sürümler cihazdaki mevcut veriler silinmeden doğrudan üzerine kurulabilir.
-3. İş akışı tamamlandığında **Artifacts** bölümünden `personel-giris-cikis-v0.6.0-apk` dosyasını indirip Android cihazınıza kurun.
+1. Proje dosyalarını GitHub deponuza gönderin (`main` dalı).
+2. **Actions > Android Tablet Build** iş akışı gömülü PDF belgelerini ve birim testlerini doğruladıktan sonra sabit imzalama anahtarıyla (`deterministic-debug.keystore`) APK dosyasını üretir.
+3. **Artifacts** bölümünden `personel-giris-cikis-v0.7.0-apk` paketini indirip cihazınıza kurun (mevcut `v0.6.0` veritabanı `MIGRATION_1_2` ile veri kaybı olmadan yükselir).
 
 ## Google Sheets Bağlantısı (`apps-script/Code.gs`)
 
-1. Google Drive'da yeni bir **Google E-Tablolar** dosyası oluşturun.
-2. **Uzantılar > Apps Script** menüsünü açın ve `apps-script/Code.gs` içeriğini yapıştırın.
-3. **Dağıt > Yeni dağıtım > Web uygulaması** seçeneğiyle erişimi *Herkes (Anyone)* olarak ayarlayıp dağıtın.
-4. Oluşan `/exec` URL'sini uygulama içinde **Yönetici Girişi > Sistem Ayarları > Google Sheets Apps Script Web App URL** alanına yapıştırıp kaydedin.
+1. Google E-Tablolar dosyasında **Uzantılar > Apps Script** menüsünü açın ve `apps-script/Code.gs` içeriğini yapıştırın.
+2. **Dağıt > Yeni dağıtım > Web uygulaması** adımıyla *Erişimi olanlar: Herkes (Anyone)* seçip yayınlayın.
+3. Oluşan `/exec` adresini **Yönetici Girişi > Sistem Ayarları** ekranına kaydedin.

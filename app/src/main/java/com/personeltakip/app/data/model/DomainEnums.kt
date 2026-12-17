@@ -18,7 +18,8 @@ enum class AuthMethod {
     TC4_PIN,
     NFC,
     QR,
-    PHOTO_BIO
+    PHOTO_BIO,
+    MANUAL
 }
 
 enum class SyncStatus {
@@ -47,4 +48,23 @@ enum class TabletUsageMode {
 enum class AiAssistantMode {
     LOCAL_RULE_ENGINE,
     EXTERNAL_LLM
+}
+
+enum class LeaveType(val displayLabel: String, val matrixCode: String) {
+    ANNUAL("Yıllık İzin", "İ"),
+    MEDICAL_REPORT("Sağlık Raporu", "R"),
+    UNPAID("Ücretsiz İzin", "Üİ"),
+    ADMINISTRATIVE("İdari İzin", "İD"),
+    HOURLY_EXCUSE("Saatlik Mazeret", "SM")
+}
+
+enum class DailyMatrixCode(val code: String, val label: String) {
+    PRESENT("G", "Geldi"),
+    OVERTIME("FM", "Fazla Mesai"),
+    REPORT("R", "Raporlu"),
+    LEAVE("İ", "İzinli"),
+    ABSENT("X", "Gelmedi"),
+    HOLIDAY("T", "Resmi Tatil"),
+    REST_DAY("HT", "Hafta Tatili"),
+    OFF_ASSIGNMENT("—", "Görev Dışı")
 }

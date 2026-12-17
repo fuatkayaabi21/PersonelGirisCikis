@@ -7,6 +7,7 @@ import com.personeltakip.app.data.model.AuthMethod
 import com.personeltakip.app.data.model.EventType
 import com.personeltakip.app.data.model.HolidaySource
 import com.personeltakip.app.data.model.HolidayType
+import com.personeltakip.app.data.model.LeaveType
 import com.personeltakip.app.data.model.SyncStatus
 
 @Entity(tableName = "work_schedules")
@@ -19,7 +20,13 @@ data class WorkScheduleEntity(
     val graceMinutes: Int = 10,
     val breakTrackingEnabled: Boolean = false,
     val defaultBreakMinutes: Int = 0,
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    val isFlexibleShift: Boolean = false,
+    val targetDailyMinutes: Int = 480,
+    val fixedBreakMinutes: Int = 0,
+    val autoCloseMinutes: Int = 0,
+    val updatedAtEpoch: Long = 0L,
+    val isDeleted: Boolean = false
 )
 
 @Entity(
@@ -41,7 +48,12 @@ data class EmployeeEntity(
     val nfcTagId: String? = null,
     val qrCode: String? = null,
     val isActive: Boolean = true,
-    val createdAtEpoch: Long
+    val createdAtEpoch: Long,
+    val annualLeaveAllowanceDays: Int = 14,
+    val customRestDay: Int = 0,
+    val assignmentEndDate: String? = null,
+    val updatedAtEpoch: Long = 0L,
+    val isDeleted: Boolean = false
 )
 
 @Entity(
@@ -63,7 +75,10 @@ data class AttendanceLogEntity(
     val syncStatus: SyncStatus = SyncStatus.PENDING,
     val report1hSent: Boolean = false,
     val isManualOverride: Boolean = false,
-    val notes: String? = null
+    val notes: String? = null,
+    val gateLabel: String = "",
+    val isAutoClosed: Boolean = false,
+    val autoCloseApproved: Boolean = false
 )
 
 @Entity(
@@ -77,7 +92,32 @@ data class HolidayEntryEntity(
     val label: String,
     val isHalfDay: Boolean = false,
     val source: HolidaySource = HolidaySource.MANUAL_BULK,
-    val isSample: Boolean = false
+    val isSample: Boolean = false,
+    val halfDayEndMinutes: Int = 780,
+    val updatedAtEpoch: Long = 0L,
+    val isDeleted: Boolean = false
+)
+
+@Entity(
+    tableName = "leave_entries",
+    indices = [
+        Index(value = ["leaveUuid"], unique = true),
+        Index(value = ["employeeId", "startDate"])
+    ]
+)
+data class LeaveEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val leaveUuid: String,
+    val employeeId: Long,
+    val leaveType: LeaveType,
+    val startDate: String,
+    val endDate: String,
+    val startMinutes: Int = 0,
+    val endMinutes: Int = 0,
+    val note: String = "",
+    val createdByRole: String = "HR",
+    val updatedAtEpoch: Long = 0L,
+    val isDeleted: Boolean = false
 )
 
 @Entity(tableName = "role_credentials")

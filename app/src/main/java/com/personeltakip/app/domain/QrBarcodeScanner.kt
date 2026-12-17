@@ -15,4 +15,13 @@ object QrBarcodeLookup {
         if (clean.isEmpty()) return null
         return employeeDao.findActiveByQrCode(clean)
     }
+
+    suspend fun resolveAnyEmployee(
+        employeeDao: EmployeeDao,
+        rawCode: String
+    ): EmployeeEntity? {
+        val clean = normalize(rawCode)
+        if (clean.isEmpty()) return null
+        return employeeDao.findAnyByQrCode(clean)
+    }
 }
