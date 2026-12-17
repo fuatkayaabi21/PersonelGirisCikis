@@ -553,7 +553,7 @@ fun RolePortalScreen(
                         holidays = holidays,
                         leaves = leaves,
                         onSaveHrOperationalToggles = onSaveHrOperationalToggles,
-                        onUpdateSchedule = onUpdateSchedule,
+                        onUpdateDefaultSchedule = onUpdateSchedule,
                         onSaveCustomSchedule = onSaveCustomSchedule,
                         onDeleteCustomSchedule = onDeleteCustomSchedule,
                         onAddLeaveEntry = onAddLeaveEntry,
