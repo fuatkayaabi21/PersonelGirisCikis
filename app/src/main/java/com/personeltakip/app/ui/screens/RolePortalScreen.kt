@@ -1,5 +1,7 @@
 package com.personeltakip.app.ui.screens
 
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,7 +94,7 @@ import com.personeltakip.app.ui.components.FeatureToggleRow
 import com.personeltakip.app.ui.components.QrPreviewBox
 import com.personeltakip.app.ui.components.SmartTimeInputField
 import com.personeltakip.app.ui.components.StatusPill
-import com.personeltakip.app.ui.theme.appFieldColors
+import com.personeltakip.app.ui.components.appFieldColors
 import com.personeltakip.app.ui.components.eventDisplayLabelAndColor
 import com.personeltakip.app.ui.theme.AppColors
 import java.io.File
@@ -553,7 +555,7 @@ fun RolePortalScreen(
                         holidays = holidays,
                         leaves = leaves,
                         onSaveHrOperationalToggles = onSaveHrOperationalToggles,
-                        onUpdateDefaultSchedule = onUpdateSchedule,
+                        onUpdateDefaultSchedule = onUpdateDefaultSchedule,
                         onSaveCustomSchedule = onSaveCustomSchedule,
                         onDeleteCustomSchedule = onDeleteCustomSchedule,
                         onAddLeaveEntry = onAddLeaveEntry,
@@ -1173,23 +1175,29 @@ private fun LogsAndManualTab(
                     FilterChip(selected = selectedEvent == ev, onClick = { selectedEvent = ev }, label = { Text(lbl, fontSize = 11.5.sp) })
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 OutlinedTextField(
                     value = dateStr,
                     onValueChange = { dateStr = it },
                     label = { Text("Tarih (YYYY-AA-GG)") },
                     singleLine = true,
                     colors = appFieldColors(),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                 )
-                SmartTimeInputField("Saat", timeStr, { timeStr = it }, Modifier.weight(1f))
+                Box(modifier = Modifier.weight(1f).padding(top = 6.dp)) {
+                    SmartTimeInputField("Saat", timeStr, { timeStr = it }, Modifier.fillMaxWidth())
+                }
                 OutlinedTextField(
                     value = noteStr,
                     onValueChange = { noteStr = it },
                     label = { Text("Açıklama") },
                     singleLine = true,
                     colors = appFieldColors(),
-                    modifier = Modifier.weight(1.2f)
+                    modifier = Modifier.weight(1.2f).heightIn(min = 56.dp)
                 )
             }
             Button(
@@ -1459,6 +1467,44 @@ private fun AdminSystemSettingsTab(
                 colors = appFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
+            val assetsCtx = LocalContext.current
+            val clipboardMgr = LocalClipboardManager.current
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            assetsCtx.assets.open("Code.gs").bufferedReader().use { it.readText() }
+                        }.onSuccess { scriptText ->
+                            clipboardMgr.setText(AnnotatedString(scriptText))
+                            android.widget.Toast.makeText(assetsCtx, "Code.gs panoya kopyalandı.", android.widget.Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            android.widget.Toast.makeText(assetsCtx, "Gömülü Code.gs bulunamadı.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Code.gs Kopyala", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            assetsCtx.assets.open("Code.gs").bufferedReader().use { it.readText() }
+                        }.onSuccess { scriptText ->
+                            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, "PDKS Google Apps Script (Code.gs)")
+                                putExtra(android.content.Intent.EXTRA_TEXT, scriptText)
+                            }
+                            assetsCtx.startActivity(android.content.Intent.createChooser(shareIntent, "Code.gs Paylaş"))
+                        }.onFailure {
+                            android.widget.Toast.makeText(assetsCtx, "Gömülü Code.gs bulunamadı.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Code.gs Paylaş", fontSize = 12.sp)
+                }
+            }
             OutlinedTextField(
                 value = adminEmail,
                 onValueChange = { adminEmail = it },

@@ -352,10 +352,7 @@ function sendOneHourAttendanceReports() {
   MailApp.sendEmail({
     to: adminEmail,
     subject: "Personel Giriş-Çıkış Raporu (+1 Saat Bildirimi)",
-    body: `Son 1 saatlik penceresi tamamlanan giriş/çıkış kayıtları:
-
-${lines.join("
-")}`
+    body: `Son 1 saatlik penceresi tamamlanan giriş/çıkış kayıtları:\n\n${lines.join("\n")}`
   });
 
   dueRows.forEach(d => {

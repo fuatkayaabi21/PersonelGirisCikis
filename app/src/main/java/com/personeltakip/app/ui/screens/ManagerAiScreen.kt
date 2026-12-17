@@ -35,7 +35,7 @@ import com.personeltakip.app.data.local.EmployeeEntity
 import com.personeltakip.app.data.model.AiAssistantMode
 import com.personeltakip.app.domain.MonthlyEmployeeMetrics
 import com.personeltakip.app.ui.components.BrandHeaderBlock
-import com.personeltakip.app.ui.theme.appFieldColors
+import com.personeltakip.app.ui.components.appFieldColors
 import com.personeltakip.app.ui.theme.AppColors
 
 @OptIn(ExperimentalLayoutApi::class)

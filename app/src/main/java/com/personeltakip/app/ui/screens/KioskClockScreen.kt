@@ -71,7 +71,7 @@ import com.personeltakip.app.domain.ProminentConfirmBanner
 import com.personeltakip.app.ui.components.BrandHeaderBlock
 import com.personeltakip.app.ui.components.EmployeeAvatar
 import com.personeltakip.app.ui.components.StatusPill
-import com.personeltakip.app.ui.theme.appFieldColors
+import com.personeltakip.app.ui.components.appFieldColors
 import com.personeltakip.app.ui.components.eventDisplayLabelAndColor
 import com.personeltakip.app.ui.components.trackUserActivity
 import com.personeltakip.app.ui.theme.AppColors
